@@ -23,7 +23,7 @@
 
   --tram: #ff3b5c;
   --trolley: #00ffa8;
-  --trolleybus: #00ffa8; /* alias — vrstvy se pojmenovávají podle `mode` */
+  --trolleybus: #00ffa8; /* alias — layers are named after `mode` */
   --bus: #ffb020;
   --regional: #ff8a20;
   --rail: #24d7ff;
@@ -86,14 +86,15 @@ textarea {
 }
 
 /* =========================================================================
-   MAPA + FX
+   MAP + FX
    ========================================================================= */
 /**
- * POZOR na specificitu: MapLibre přidá kontejneru třídu `.maplibregl-map`,
- * která nese `position: relative`. Má stejnou specificitu jako `.map-root`
- * a její stylesheet se do dokumentu vkládá později (importuje se z JS), takže
- * by naše `position: fixed` přebila — kontejner by zůstal s nulovou výškou
- * a z mapy by nebylo vidět nic. Selektor přes ID to jistí.
+ * MIND THE SPECIFICITY: MapLibre adds the `.maplibregl-map` class to the
+ * container, which carries `position: relative`. It has the same specificity
+ * as `.map-root` and its stylesheet is inserted into the document later
+ * (it is imported from JS), so it would override our `position: fixed` — the
+ * container would stay at zero height and nothing of the map would be
+ * visible. The ID selector guards against that.
  */
 #map.map-root,
 .map-root {
@@ -219,7 +220,7 @@ textarea {
 }
 
 /* =========================================================================
-   PANELY
+   PANELS
    ========================================================================= */
 .panel,
 .topbar,
@@ -440,7 +441,7 @@ textarea {
 }
 
 /* =========================================================================
-   OVLÁDACÍ PRVKY
+   CONTROLS
    ========================================================================= */
 .btn {
   background: rgba(0, 255, 168, 0.07);
@@ -502,7 +503,7 @@ textarea {
   flex-wrap: wrap;
 }
 
-/* toggle řádek vrstev */
+/* layer toggle row */
 .layer-row {
   display: flex;
   align-items: center;
@@ -639,7 +640,7 @@ input::placeholder {
   color: rgba(111, 157, 149, 0.65);
 }
 
-/* radio karty (bike policy) */
+/* radio cards (bike policy) */
 .opt-card {
   display: flex;
   gap: 9px;
@@ -1214,7 +1215,7 @@ input::placeholder {
 }
 
 /* =========================================================================
-   TOASTY
+   TOASTS
    ========================================================================= */
 .toasts {
   position: absolute;
@@ -1315,7 +1316,7 @@ input::placeholder {
 }
 
 /* =========================================================================
-   MAPOVÝ TOOLTIP
+   MAP TOOLTIP
    ========================================================================= */
 .deck-tooltip,
 #deck-tooltip {
@@ -1431,7 +1432,7 @@ input::placeholder {
 }
 
 /* =========================================================================
-   RESPONSIVITA
+   RESPONSIVENESS
    ========================================================================= */
 @media (max-width: 1180px) {
   .panel-left,
@@ -1469,7 +1470,7 @@ input::placeholder {
 }
 
 /* =========================================================================
-   ALARMY
+   ALARMS
    ========================================================================= */
 .alarms {
   position: absolute;
@@ -1568,13 +1569,14 @@ input::placeholder {
 }
 
 /* =========================================================================
-   CELOOBRAZOVKOVÁ ODJEZDOVÁ TABULE
+   FULLSCREEN DEPARTURE BOARD
    ========================================================================= */
 /**
- * Atribut `hidden` sám o sobě nestačí: `display: flex` níž má stejnou
- * specificitu jako `[hidden] { display: none }` z výchozího stylu prohlížeče
- * a je v pořadí později, takže by ho přebil — tabule by pak ležela přes celou
- * scénu i zavřená a z dispečinku by byla černá plocha.
+ * The `hidden` attribute alone is not enough: the `display: flex` below has
+ * the same specificity as `[hidden] { display: none }` from the browser's
+ * default stylesheet and comes later in the order, so it would override it —
+ * the board would then cover the whole scene even when closed and the
+ * dispatch view would be a black surface.
  */
 .depboard[hidden] {
   display: none;
@@ -1728,7 +1730,7 @@ input::placeholder {
   letter-spacing: 0.16em;
 }
 
-/* zvětšené PIP okno kamery */
+/* enlarged CCTV PIP window */
 .cctv-window.big {
   width: min(640px, 60vw);
 }
@@ -1746,7 +1748,7 @@ input::placeholder {
   }
 }
 
-/* hodiny s datem v pravém rohu horní lišty */
+/* clock with date in the right corner of the top bar */
 .tb-clock-box {
   display: flex;
   flex-direction: column;

@@ -1,9 +1,9 @@
 /**
- * WebcamViewer — PIP okna živých městských kamer
- * ==============================================
- * Až 4 současně běžící HLS streamy z webkamery.plzen.eu, přetahovatelné myší,
- * s OSD (název, timecode, souřadnice, stav přehrávače). Klik do obrazu
- * vycentruje mapu na kamerový bod, dvojklik přepne okno na velký náhled.
+ * WebcamViewer — PIP windows for live city cameras
+ * ================================================
+ * Up to 4 simultaneously running HLS streams from webkamery.plzen.eu, draggable with the mouse,
+ * with an OSD (name, timecode, coordinates, player state). Clicking the image
+ * centres the map on the camera point, double-clicking switches the window to a large preview.
  */
 
 import CONFIG from '../config.js';
@@ -37,7 +37,7 @@ export class WebcamViewer {
     if (this.windows.size >= CONFIG.api.webcams.maxWindows) {
       this.close(this.windows.keys().next().value);
       bus.emit('ui:toast', {
-        text: `LIMIT ${CONFIG.api.webcams.maxWindows} OKEN — ZAVÍRÁM NEJSTARŠÍ`,
+        text: `LIMIT ${CONFIG.api.webcams.maxWindows} WINDOWS — CLOSING OLDEST`,
         level: 'warn',
       });
     }
@@ -48,15 +48,15 @@ export class WebcamViewer {
       <div class="cctv-head">
         <span class="rec">●</span>
         <b>${escapeHtml(cam.name)}</b>
-        <span class="cc-big" title="zvětšit">⛶</span>
-        <span class="cc-x" title="zavřít">✕</span>
+        <span class="cc-big" title="enlarge">⛶</span>
+        <span class="cc-x" title="close">✕</span>
       </div>
       <div class="cctv-view">
         <div class="cctv-mount" style="position:absolute;inset:0"></div>
         <div class="cctv-osd">
           <div class="row">
             <span data-osd="id">${escapeHtml(cam.area ?? cam.name)}</span>
-            <span data-osd="mode">PŘIPOJUJI…</span>
+            <span data-osd="mode">CONNECTING…</span>
           </div>
           <div class="row">
             <span data-osd="tc">--:--:--</span>
@@ -75,7 +75,7 @@ export class WebcamViewer {
           modeEl.textContent = 'LIVE';
           modeEl.style.color = 'var(--neon)';
         } else {
-          modeEl.textContent = `CHYBA — ${String(detail ?? '').toUpperCase()}`;
+          modeEl.textContent = `ERROR — ${String(detail ?? '').toUpperCase()}`;
           modeEl.style.color = 'var(--red)';
         }
       },
@@ -151,7 +151,7 @@ export class WebcamViewer {
       try {
         handle.releasePointerCapture(e.pointerId);
       } catch {
-        /* pointer už mohl být uvolněn */
+        /* the pointer may already have been released */
       }
     };
     handle.addEventListener('pointerup', end);

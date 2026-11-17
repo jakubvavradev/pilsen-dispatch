@@ -1,39 +1,39 @@
 /**
- * Sdílený stav dispečinku. Jedno místo pravdy pro HUD, mapu i plánovač.
- * Zápis jde vždy přes `set*` metody, které emitují událost na sběrnici.
+ * Shared dispatch state. Single source of truth for the HUD, map and planner.
+ * Writes always go through `set*` methods, which emit an event on the bus.
  */
 import bus from './EventBus.js';
 import CONFIG from '../config.js';
 
 const LAYER_DEFS = [
-  { id: 'tram', label: 'Tramvaje', hint: 'linky 1 · 2 · 4 (PMDP live)', color: 'tram', on: true },
-  { id: 'trolleybus', label: 'Trolejbusy', hint: 'linky 10–22 (PMDP live)', color: 'trolleybus', on: true },
-  { id: 'bus', label: 'Autobusy', hint: 'linky 20–42 + noční N (PMDP live)', color: 'bus', on: true },
-  { id: 'routes', label: 'Trasy linek', hint: 'oficiální vedení linek PMDP', color: 'neon', on: true },
-  { id: 'stops', label: 'Zastávky', hint: 'databáze PMDP · klik = odjezdy', color: 'neon', on: true },
-  { id: 'bikes', label: 'Pilsen Bike', hint: 'stanoviště, volná kola, baterie', color: 'bike', on: true },
-  { id: 'zones', label: 'Zóny kol', hint: 'zákaz vrácení + provozní oblast', color: 'bike', on: true },
-  { id: 'cams', label: 'Webkamery', hint: 'živé streamy plzen.eu', color: 'cam', on: true },
-  { id: 'poi', label: 'POI body', hint: 'obchody, úřady, ZČU…', color: 'poi', on: false },
-  { id: 'heatmap', label: 'Heatmapa hustoty', hint: 'termální vrstva provozu', color: 'amber', on: false },
-  { id: 'predict', label: 'Predikční vektory', hint: '+30 / +60 / +120 s', color: 'cyan', on: true },
-  { id: 'trails', label: 'Světelné stopy', hint: 'historie pohybu', color: 'cyan', on: true },
-  { id: 'buildings', label: '3D budovy', hint: 'zástavba města', color: 'neon', on: true },
+  { id: 'tram', label: 'Trams', hint: 'lines 1 · 2 · 4 (PMDP live)', color: 'tram', on: true },
+  { id: 'trolleybus', label: 'Trolleybuses', hint: 'lines 10–22 (PMDP live)', color: 'trolleybus', on: true },
+  { id: 'bus', label: 'Buses', hint: 'lines 20–42 + night N (PMDP live)', color: 'bus', on: true },
+  { id: 'routes', label: 'Line routes', hint: 'official PMDP line routing', color: 'neon', on: true },
+  { id: 'stops', label: 'Stops', hint: 'PMDP database · click = departures', color: 'neon', on: true },
+  { id: 'bikes', label: 'Pilsen Bike', hint: 'stations, free bikes, battery', color: 'bike', on: true },
+  { id: 'zones', label: 'Bike zones', hint: 'no-return zones + operating area', color: 'bike', on: true },
+  { id: 'cams', label: 'Webcams', hint: 'live streams plzen.eu', color: 'cam', on: true },
+  { id: 'poi', label: 'POI points', hint: 'shops, offices, ZČU…', color: 'poi', on: false },
+  { id: 'heatmap', label: 'Density heatmap', hint: 'thermal traffic layer', color: 'amber', on: false },
+  { id: 'predict', label: 'Prediction vectors', hint: '+30 / +60 / +120 s', color: 'cyan', on: true },
+  { id: 'trails', label: 'Light trails', hint: 'movement history', color: 'cyan', on: true },
+  { id: 'buildings', label: '3D buildings', hint: 'city development', color: 'neon', on: true },
 ];
 
 export class AppState {
   constructor() {
-    /** @type {Map<string, object>} live vozidla (id → vehicle) */
+    /** @type {Map<string, object>} live vehicles (id → vehicle) */
     this.vehicles = new Map();
-    /** @type {Map<string, object>} stanice sdílených kol */
+    /** @type {Map<string, object>} shared bike stations */
     this.bikeStations = new Map();
-    /** @type {Array} kamery */
+    /** @type {Array} cameras */
     this.cameras = [];
-    /** @type {Array} POI z Overpassu */
+    /** @type {Array} POIs from Overpass */
     this.pois = [];
-    /** @type {Array} mimořádnosti / výluky */
+    /** @type {Array} incidents / closures */
     this.alerts = [];
-    /** síť linek a zastávek (statická kostra + OSM hydratace) */
+    /** network of lines and stops (static skeleton + OSM hydration) */
     this.network = null;
 
     this.layers = Object.fromEntries(LAYER_DEFS.map((d) => [d.id, d.on]));
@@ -41,18 +41,18 @@ export class AppState {
 
     this.selection = null; // { kind, id }
     this.followVehicleId = null;
-    /** @type {string[]} vozidla uzamčená pro současné sledování (multi-lock) */
+    /** @type {string[]} vehicles locked for simultaneous tracking (multi-lock) */
     this.lockedVehicles = [];
-    this.openCams = []; // ids kamer v PIP
-    /** @type {Array} uživatelské alarmy (viz AlarmEngine) */
+    this.openCams = []; // camera ids in PIP
+    /** @type {Array} user alarms (see AlarmEngine) */
     this.alarms = [];
-    /** zóny Pilsen Bike a volná kola mimo stanoviště */
+    /** Pilsen Bike zones and free bikes outside stations */
     this.bikeZones = [];
     this.freeBikes = [];
-    /** vlastní poloha ze sledování GPS */
+    /** own position from GPS tracking */
     this.myPosition = null;
     this.geoTracking = false;
-    /** souhrn flotily kol včetně odhadu jezdců */
+    /** bike fleet summary including rider estimate */
     this.bikeFleet = null;
 
     this.feeds = new Map(); // id → { state, detail, count, latencyMs, ts }
@@ -60,7 +60,7 @@ export class AppState {
     this.clock = { now: Date.now(), fps: 0, frame: 0 };
   }
 
-  /* ------------------------------- vrstvy ------------------------------- */
+  /* ------------------------------- layers ------------------------------- */
   setLayer(id, on) {
     if (this.layers[id] === on) return;
     this.layers[id] = on;
@@ -70,7 +70,7 @@ export class AppState {
     this.setLayer(id, !this.layers[id]);
   }
 
-  /* ------------------------------ vozidla ------------------------------- */
+  /* ------------------------------ vehicles ------------------------------ */
   get vehicleList() {
     return [...this.vehicles.values()];
   }
@@ -80,7 +80,7 @@ export class AppState {
     return n;
   }
 
-  /* ------------------------------- výběr -------------------------------- */
+  /* ----------------------------- selection ------------------------------ */
   select(kind, id) {
     this.selection = { kind, id };
     bus.emit('target:select', this.selection);
@@ -98,7 +98,7 @@ export class AppState {
 
   /* ----------------------------- multi-lock ----------------------------- */
 
-  /** Přidá/odebere vozidlo ze seznamu současně sledovaných cílů. */
+  /** Adds/removes a vehicle from the list of simultaneously tracked targets. */
   toggleLock(vehicleId) {
     const i = this.lockedVehicles.indexOf(vehicleId);
     if (i >= 0) this.lockedVehicles.splice(i, 1);
@@ -117,7 +117,7 @@ export class AppState {
     bus.emit('locks:changed', { locked: [] });
   }
 
-  /* ------------------------------- feedy -------------------------------- */
+  /* ------------------------------- feeds -------------------------------- */
   setFeed(id, patch) {
     const prev = this.feeds.get(id) || {};
     const next = { ...prev, ...patch, ts: Date.now() };

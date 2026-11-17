@@ -1,15 +1,15 @@
 /**
- * TargetTracker — pravý panel s detailem sledovaného cíle
- * =======================================================
+ * TargetTracker — right panel with details of the tracked target
+ * ===============================================================
  *
- * Vozidlo   telemetrie ze živého feedu PMDP: rychlost (dopočítaná z pohybu),
- *           kurz, zpoždění v sekundách, poslední a následující zastávka,
- *           evidenční číslo vozu, nízkopodlažnost, klimatizace + zámek kamery.
- * Zastávka  odjezdová tabule s živým zpožděním, kompletní seznam obsluhujících
- *           linek se směry a informace o bezbariérovosti.
- * Kolo      stanoviště Pilsen Bike s detailem každého elektrokola a jeho
- *           dojezdem v km. Procento nabití se neuvádí — kola mají dojezd
- *           100 km, takže by šlo o totéž číslo dvakrát.
+ * Vehicle   telemetry from the live PMDP feed: speed (derived from movement),
+ *           heading, delay in seconds, last and next stop,
+ *           vehicle registration number, low-floor access, air conditioning + camera lock.
+ * Stop      departure board with live delay, complete list of serving
+ *           lines with directions and accessibility information.
+ * Bike      Pilsen Bike station with detail of each e-bike and its
+ *           range in km. Charge percentage is not shown — the bikes have a range
+ *           of 100 km, so it would be the same number twice.
  */
 
 import bus from '../core/EventBus.js';
@@ -18,9 +18,9 @@ import audio from './AudioFX.js';
 import { escapeHtml, hhmm, signedDelay } from '../core/utils.js';
 
 const MODE_LABEL = {
-  tram: 'TRAMVAJ',
-  trolleybus: 'TROLEJBUS',
-  bus: 'AUTOBUS',
+  tram: 'TRAM',
+  trolleybus: 'TROLLEYBUS',
+  bus: 'BUS',
 };
 
 const MODE_VAR = {
@@ -29,7 +29,7 @@ const MODE_VAR = {
   bus: '--bus',
 };
 
-/** Barva podle zbývajícího dojezdu v kilometrech. */
+/** Color based on remaining range in kilometers. */
 function rangeColor(km) {
   if (km == null) return 'var(--muted)';
   if (km >= 60) return 'var(--neon)';
@@ -37,7 +37,7 @@ function rangeColor(km) {
   return 'var(--red)';
 }
 
-/** Dojezd kola v celých kilometrech. */
+/** Bike range in whole kilometers. */
 const rangeKm = (bike) => Math.round((bike?.rangeM ?? 0) / 1000);
 
 export class TargetTracker {
@@ -70,9 +70,9 @@ export class TargetTracker {
     this.root.querySelector('#tt-id').textContent = 'IDLE';
     this.body.innerHTML = `
       <div class="tt-empty">
-        <div>‹ ŽÁDNÝ CÍL NEUZAMČEN ›</div>
-        <div style="margin-top:10px">KLIKNI NA VOZIDLO, ZASTÁVKU,<br>STANOVIŠTĚ KOL NEBO KAMERU</div>
-        <div style="margin-top:14px" class="blink">▮ ČEKÁM NA VÝBĚR</div>
+        <div>‹ NO TARGET LOCKED ›</div>
+        <div style="margin-top:10px">CLICK A VEHICLE, STOP,<br>BIKE STATION OR CAMERA</div>
+        <div style="margin-top:14px" class="blink">▮ AWAITING SELECTION</div>
       </div>`;
   }
 
@@ -81,7 +81,7 @@ export class TargetTracker {
     this.departureTimer = null;
   }
 
-  /* --------------------------- routing výběru ------------------------ */
+  /* --------------------------- selection routing --------------------- */
 
   render(fromSelection = false) {
     const sel = state.selection;
@@ -99,7 +99,7 @@ export class TargetTracker {
     return this.renderEmpty();
   }
 
-  /* ------------------------------ vozidlo ---------------------------- */
+  /* ------------------------------ vehicle ---------------------------- */
 
   tick(vehicles) {
     const sel = state.selection;
@@ -127,55 +127,55 @@ export class TargetTracker {
         <div class="tt-badge" id="tt-badge" style="background: var(${colorVar})">${escapeHtml(v.label ?? '?')}</div>
         <div class="tt-hero-txt">
           <b id="tt-headsign">${escapeHtml(v.headsign || '—')}</b>
-          <span id="tt-sub">${MODE_LABEL[v.mode] ?? v.mode} · VŮZ ${escapeHtml(v.vehicleNumber ?? '—')}</span>
+          <span id="tt-sub">${MODE_LABEL[v.mode] ?? v.mode} · VEHICLE ${escapeHtml(v.vehicleNumber ?? '—')}</span>
         </div>
       </div>
 
       <div class="tt-grid">
-        <div class="tt-cell"><span>Rychlost km/h</span><b id="tt-speed">0</b></div>
-        <div class="tt-cell"><span>Kurz</span><b id="tt-course">0°</b></div>
-        <div class="tt-cell"><span>Zpoždění</span><b id="tt-delay">—</b></div>
-        <div class="tt-cell"><span>Trasa</span><b id="tt-onroute">—</b></div>
+        <div class="tt-cell"><span>Speed km/h</span><b id="tt-speed">0</b></div>
+        <div class="tt-cell"><span>Heading</span><b id="tt-course">0°</b></div>
+        <div class="tt-cell"><span>Delay</span><b id="tt-delay">—</b></div>
+        <div class="tt-cell"><span>Route</span><b id="tt-onroute">—</b></div>
       </div>
 
       <div class="sec">
-        <div class="sec-title">Profil rychlosti</div>
+        <div class="sec-title">Speed profile</div>
         <canvas class="spark" id="tt-spark" width="300" height="34"></canvas>
         <div style="font-family:var(--font-mono);font-size:9px;color:var(--muted);margin-top:2px">
-          feed PMDP rychlost neposílá — dopočítáno z posunu mezi hlášeními
+          PMDP feed does not send speed — derived from displacement between reports
         </div>
       </div>
 
       <div class="sec">
-        <div class="sec-title">Poloha na kurzu</div>
+        <div class="sec-title">Position on trip</div>
         <ul class="stoplist" id="tt-stops"></ul>
       </div>
 
       <div class="sec">
-        <div class="sec-title">Vůz</div>
+        <div class="sec-title">Vehicle</div>
         <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);line-height:1.8">
-          <div>EVČ &nbsp;<span style="color:var(--white)">${escapeHtml(v.vehicleNumber ?? '—')}</span></div>
-          <div>KURZ <span style="color:var(--white)">${escapeHtml(String(v.connectionId ?? '—'))}</span></div>
-          <div>VÝCHOZÍ <span style="color:var(--white)">${escapeHtml(v.startName ?? '—')}</span></div>
-          <div>PŘÍSTUP <span style="color:${v.barrierFree ? 'var(--neon)' : 'var(--amber)'}">
-            ${v.barrierFree ? 'nízkopodlažní' : 'vysokopodlažní'}</span></div>
-          <div>KLIMA <span style="color:var(--white)">${v.airConditioned ? 'ano' : 'ne'}</span></div>
-          <div>ZDROJ <span style="color:var(--white)">${escapeHtml(v.source ?? '—')}</span></div>
+          <div>REG &nbsp;<span style="color:var(--white)">${escapeHtml(v.vehicleNumber ?? '—')}</span></div>
+          <div>TRIP <span style="color:var(--white)">${escapeHtml(String(v.connectionId ?? '—'))}</span></div>
+          <div>ORIGIN <span style="color:var(--white)">${escapeHtml(v.startName ?? '—')}</span></div>
+          <div>ACCESS <span style="color:${v.barrierFree ? 'var(--neon)' : 'var(--amber)'}">
+            ${v.barrierFree ? 'low-floor' : 'high-floor'}</span></div>
+          <div>A/C <span style="color:var(--white)">${v.airConditioned ? 'yes' : 'no'}</span></div>
+          <div>SOURCE <span style="color:var(--white)">${escapeHtml(v.source ?? '—')}</span></div>
         </div>
       </div>
 
       <div class="sec">
         <div class="btn-row">
           <button class="btn ${state.followVehicleId === v.id ? 'on' : ''}" id="tt-lock">
-            ${state.followVehicleId === v.id ? 'ODEMKNOUT' : 'UZAMKNOUT KAMERU'}
+            ${state.followVehicleId === v.id ? 'UNLOCK' : 'LOCK CAMERA'}
           </button>
-          <button class="btn ghost" id="tt-center">CENTROVAT</button>
+          <button class="btn ghost" id="tt-center">CENTER</button>
         </div>
         <div class="btn-row" style="margin-top:6px">
           <button class="btn sm ${state.isLocked(v.id) ? 'on' : ''}" id="tt-multilock">
-            ${state.isLocked(v.id) ? 'ODEPNOUT Z MULTI-LOCK' : 'PŘIDAT DO MULTI-LOCK'}
+            ${state.isLocked(v.id) ? 'REMOVE FROM MULTI-LOCK' : 'ADD TO MULTI-LOCK'}
           </button>
-          <button class="btn sm ghost" id="tt-alarm-delay">ALARM NA ZPOŽDĚNÍ</button>
+          <button class="btn sm ghost" id="tt-alarm-delay">DELAY ALARM</button>
         </div>
       </div>
     `;
@@ -184,7 +184,7 @@ export class TargetTracker {
       const on = state.toggleLock(v.id);
       audio.lock();
       bus.emit('ui:toast', {
-        text: on ? `MULTI-LOCK: PŘIDÁN VŮZ ${v.vehicleNumber}` : `MULTI-LOCK: ODEBRÁN VŮZ ${v.vehicleNumber}`,
+        text: on ? `MULTI-LOCK: VEHICLE ${v.vehicleNumber} ADDED` : `MULTI-LOCK: VEHICLE ${v.vehicleNumber} REMOVED`,
         level: 'ok',
       });
       this.render();
@@ -205,7 +205,7 @@ export class TargetTracker {
       audio.click();
     });
 
-    // trasa spoje se dotáhne na pozadí — kvůli seznamu zastávek i snapu na trasu
+    // the trip path is fetched in the background — for the stop list and for snapping to the route
     if (v.connectionId != null) bus.emit('vehicle:path-request', { vehicle: v });
   }
 
@@ -222,7 +222,7 @@ export class TargetTracker {
     delayNode.className = (v.delaySec ?? 0) >= 180 ? 'neg' : (v.delaySec ?? 0) >= 60 ? 'warn' : 'pos';
 
     const onRoute = q('#tt-onroute');
-    onRoute.textContent = v.onRoute ? 'PO TRASE' : 'GPS';
+    onRoute.textContent = v.onRoute ? 'ON ROUTE' : 'GPS';
     onRoute.className = v.onRoute ? 'pos' : 'warn';
 
     q('#tt-headsign').textContent = v.headsign || '—';
@@ -240,14 +240,14 @@ export class TargetTracker {
           return `<li class="${i === 0 ? 'next' : ''}">
               <span>${escapeHtml(s.name)}</span>
               <span class="sl-t">${time}</span>
-              ${!s.barrierFree ? '<span class="sl-d" title="bez bezbariérového přístupu">⚠</span>' : ''}
+              ${!s.barrierFree ? '<span class="sl-d" title="no step-free access">⚠</span>' : ''}
             </li>`;
         })
         .join('');
     } else {
       html =
-        `<li class="next"><span>${escapeHtml(v.nextStopName ?? '—')}</span><span class="sl-t">další</span></li>` +
-        `<li><span style="opacity:.6">${escapeHtml(v.lastStopName ?? '—')}</span><span class="sl-t">poslední</span></li>`;
+        `<li class="next"><span>${escapeHtml(v.nextStopName ?? '—')}</span><span class="sl-t">next</span></li>` +
+        `<li><span style="opacity:.6">${escapeHtml(v.lastStopName ?? '—')}</span><span class="sl-t">last</span></li>`;
     }
     if (list.dataset.sig !== html) {
       list.innerHTML = html;
@@ -289,7 +289,7 @@ export class TargetTracker {
     ctx.fillText(`${Math.round(max)} km/h`, 2, 9);
   }
 
-  /* ------------------------------ zastávka --------------------------- */
+  /* ------------------------------ stop ------------------------------- */
 
   async renderStop(id) {
     const stop = state.network?.stopById?.get(id);
@@ -322,28 +322,28 @@ export class TargetTracker {
         <div class="tt-badge" style="background:var(--neon);font-size:15px">◎</div>
         <div class="tt-hero-txt">
           <b>${escapeHtml(stop.name)}</b>
-          <span>ZASTÁVKA PMDP · ${stop.lines.length} LINEK · ${stop.markers.length || 1} SLOUPKŮ</span>
+          <span>PMDP STOP · ${stop.lines.length} LINES · ${stop.markers.length || 1} POSTS</span>
         </div>
       </div>
 
       <div class="tt-grid">
-        <div class="tt-cell"><span>Bezbariérová</span>
-          <b class="${stop.barrierFree ? 'pos' : 'warn'}">${stop.barrierFree ? 'ANO' : 'NE'}</b></div>
-        <div class="tt-cell"><span>Číslo CIS</span><b style="font-size:13px">${stop.cisNumber ?? '—'}</b></div>
+        <div class="tt-cell"><span>Step-free</span>
+          <b class="${stop.barrierFree ? 'pos' : 'warn'}">${stop.barrierFree ? 'YES' : 'NO'}</b></div>
+        <div class="tt-cell"><span>CIS number</span><b style="font-size:13px">${stop.cisNumber ?? '—'}</b></div>
       </div>
 
       <div class="sec">
-        <div class="sec-title">Odjezdy — živě <span id="tt-dep-age" style="color:var(--muted);font-size:9px"></span></div>
-        <div id="tt-departures"><div class="tt-empty" style="padding:14px"><span class="blink">▮</span> NAČÍTÁM TABULI…</div></div>
+        <div class="sec-title">Departures — live <span id="tt-dep-age" style="color:var(--muted);font-size:9px"></span></div>
+        <div id="tt-departures"><div class="tt-empty" style="padding:14px"><span class="blink">▮</span> LOADING BOARD…</div></div>
       </div>
 
       <div class="sec">
-        <div class="sec-title">Obsluhující linky</div>
+        <div class="sec-title">Serving lines</div>
         <div class="rc-chain">${lineChips || '<span style="color:var(--muted)">—</span>'}</div>
       </div>
 
       <div class="sec">
-        <div class="sec-title">Směry</div>
+        <div class="sec-title">Directions</div>
         ${directions || '<span style="color:var(--muted);font-size:11px">—</span>'}
       </div>
 
@@ -351,16 +351,16 @@ export class TargetTracker {
 
       <div class="sec">
         <div class="btn-row">
-          <button class="btn wide" id="tt-board">CELOOBRAZOVKOVÁ TABULE</button>
+          <button class="btn wide" id="tt-board">FULLSCREEN BOARD</button>
         </div>
         <div class="btn-row" style="margin-top:6px">
-          <button class="btn sm" id="tt-alarm-dep">ALARM NA ODJEZD</button>
-          <button class="btn sm" id="tt-alarm-arr">ALARM NA PŘÍJEZD VOZU</button>
+          <button class="btn sm" id="tt-alarm-dep">DEPARTURE ALARM</button>
+          <button class="btn sm" id="tt-alarm-arr">VEHICLE ARRIVAL ALARM</button>
         </div>
       </div>
 
       <div class="sec btn-row">
-        <button class="btn ghost" id="tt-center">CENTROVAT</button>
+        <button class="btn ghost" id="tt-center">CENTER</button>
       </div>`;
 
     this.wireCommon({ lon: stop.lon, lat: stop.lat, name: stop.name });
@@ -377,7 +377,7 @@ export class TargetTracker {
       audio.ok();
     });
 
-    // informační texty (výluky, přemístění) — zobrazí se, jen když nějaké jsou
+    // info texts (closures, relocations) — shown only when there are any
     this.pmdp
       .stopInfoTexts(stop)
       .then((texts) => {
@@ -385,7 +385,7 @@ export class TargetTracker {
         if (!host || !texts.length || state.selection?.id !== id) return;
         host.hidden = false;
         host.innerHTML =
-          '<div class="sec-title" style="color:var(--amber)">Informace k zastávce</div>' +
+          '<div class="sec-title" style="color:var(--amber)">Stop information</div>' +
           texts
             .map(
               (t) =>
@@ -404,7 +404,7 @@ export class TargetTracker {
         this.renderDepartures(deps);
       } catch (err) {
         const host = this.body.querySelector('#tt-departures');
-        if (host) host.innerHTML = `<div class="tt-empty" style="padding:12px;color:var(--red)">TABULE NEDOSTUPNÁ<br>${escapeHtml(err.message)}</div>`;
+        if (host) host.innerHTML = `<div class="tt-empty" style="padding:12px;color:var(--red)">BOARD UNAVAILABLE<br>${escapeHtml(err.message)}</div>`;
       }
     };
     await load();
@@ -415,10 +415,10 @@ export class TargetTracker {
     const host = this.body.querySelector('#tt-departures');
     if (!host) return;
     const age = this.body.querySelector('#tt-dep-age');
-    if (age) age.textContent = `· aktualizováno ${hhmm(Date.now())}`;
+    if (age) age.textContent = `· updated ${hhmm(Date.now())}`;
 
     if (!deps.length) {
-      host.innerHTML = '<div class="tt-empty" style="padding:12px">ŽÁDNÉ ODJEZDY</div>';
+      host.innerHTML = '<div class="tt-empty" style="padding:12px">NO DEPARTURES</div>';
       return;
     }
 
@@ -436,10 +436,10 @@ export class TargetTracker {
             <b>${escapeHtml(d.headsign ?? '—')}</b>
             <span>
               ${hhmm(d.departureAt)}
-              ${late ? `<em>+${Math.round(d.delaySec / 60)} min (${d.delaySec} s)</em>` : '<span style="color:var(--neon)">na čas</span>'}
-              · za ${mins} min
-              ${d.nightLine ? ' · noční' : ''}
-              ${d.barrierFree === false ? ' · vysokopodlažní' : ''}
+              ${late ? `<em>+${Math.round(d.delaySec / 60)} min (${d.delaySec} s)</em>` : '<span style="color:var(--neon)">on time</span>'}
+              · in ${mins} min
+              ${d.nightLine ? ' · night' : ''}
+              ${d.barrierFree === false ? ' · high-floor' : ''}
             </span>
           </div>
         </div>`;
@@ -447,7 +447,7 @@ export class TargetTracker {
       .join('');
   }
 
-  /* -------------------------------- kola ----------------------------- */
+  /* -------------------------------- bikes ---------------------------- */
 
   renderBike(id) {
     const s = state.bikeStations.get(id);
@@ -458,7 +458,7 @@ export class TargetTracker {
       bikes
         .map((b) => {
           const km = rangeKm(b);
-          // pruh ukazuje dojezd proti maximu vozu (100 km)
+          // the bar shows range against the vehicle maximum (100 km)
           const fill = Math.min(100, (km / ((b.maxRangeM ?? 100000) / 1000)) * 100);
           return `
           <div style="display:flex;align-items:center;gap:7px;padding:4px 0;font-family:var(--font-mono);font-size:10.5px">
@@ -469,7 +469,7 @@ export class TargetTracker {
             <span style="color:${rangeColor(km)};min-width:56px;text-align:right">${km} km</span>
           </div>`;
         })
-        .join('') || '<span style="color:var(--muted);font-size:11px">na stanovišti není žádné kolo</span>';
+        .join('') || '<span style="color:var(--muted);font-size:11px">no bikes at this station</span>';
 
     const fill = s.capacity ? Math.round((s.bikes / s.capacity) * 100) : null;
 
@@ -478,44 +478,44 @@ export class TargetTracker {
         <div class="tt-badge" style="background:var(--bike);font-size:16px">⚡</div>
         <div class="tt-hero-txt">
           <b>${escapeHtml(s.name)}</b>
-          <span>PILSEN BIKE · GBFS 3.0 · ${s.virtual ? 'virtuální stanoviště' : 'stojan'}</span>
+          <span>PILSEN BIKE · GBFS 3.0 · ${s.virtual ? 'virtual station' : 'dock'}</span>
         </div>
       </div>
 
       <div class="tt-grid">
-        <div class="tt-cell"><span>Elektrokol</span><b>${s.bikes}</b></div>
-        <div class="tt-cell"><span>Nejdelší dojezd</span>
+        <div class="tt-cell"><span>E-bikes</span><b>${s.bikes}</b></div>
+        <div class="tt-cell"><span>Longest range</span>
           <b style="color:${rangeColor(Math.round(s.bestRangeM / 1000))}">${Math.round(s.bestRangeM / 1000)} km</b></div>
-        <div class="tt-cell"><span>Volné doky</span><b>${s.docks ?? '—'}</b></div>
-        <div class="tt-cell"><span>Kapacita</span><b>${s.capacity ?? '—'}</b></div>
+        <div class="tt-cell"><span>Free docks</span><b>${s.docks ?? '—'}</b></div>
+        <div class="tt-cell"><span>Capacity</span><b>${s.capacity ?? '—'}</b></div>
       </div>
 
-      ${fill != null ? `<div class="sec"><div class="sec-title">Naplnění (kapacita ${s.capacity})</div>
+      ${fill != null ? `<div class="sec"><div class="sec-title">Fill level (capacity ${s.capacity})</div>
         <div class="bar"><i style="width:${fill}%"></i></div></div>` : ''}
 
       <div class="sec">
-        <div class="sec-title">Jednotlivá kola — zbývající dojezd</div>
+        <div class="sec-title">Individual bikes — remaining range</div>
         ${rows}
       </div>
 
       <div class="sec">
-        <div class="sec-title">Provozní stav</div>
+        <div class="sec-title">Operational status</div>
         <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);line-height:1.7">
-          <div>PŮJČOVÁNÍ <span style="color:${s.renting ? 'var(--neon)' : 'var(--red)'}">${s.renting ? 'v provozu' : 'zastaveno'}</span></div>
-          <div>VRACENÍ <span style="color:${s.returning ? 'var(--neon)' : 'var(--red)'}">${s.returning ? 'v provozu' : 'zastaveno'}</span></div>
-          ${s.disabled ? `<div>MIMO PROVOZ <span style="color:var(--amber)">${s.disabled} kol</span></div>` : ''}
-          <div>AKTUALIZACE <span style="color:var(--white)">${hhmm(s.updatedAt)}</span></div>
+          <div>RENTING <span style="color:${s.renting ? 'var(--neon)' : 'var(--red)'}">${s.renting ? 'operating' : 'suspended'}</span></div>
+          <div>RETURNING <span style="color:${s.returning ? 'var(--neon)' : 'var(--red)'}">${s.returning ? 'operating' : 'suspended'}</span></div>
+          ${s.disabled ? `<div>OUT OF SERVICE <span style="color:var(--amber)">${s.disabled} bikes</span></div>` : ''}
+          <div>UPDATED <span style="color:var(--white)">${hhmm(s.updatedAt)}</span></div>
         </div>
       </div>
 
       <div class="sec">
         <div class="btn-row">
-          <button class="btn sm wide" id="tt-alarm-bike">ALARM NA DOSTUPNOST KOL</button>
+          <button class="btn sm wide" id="tt-alarm-bike">BIKE AVAILABILITY ALARM</button>
         </div>
       </div>
 
       <div class="sec btn-row">
-        <button class="btn ghost" id="tt-center">CENTROVAT</button>
+        <button class="btn ghost" id="tt-center">CENTER</button>
       </div>`;
     this.wireCommon({ lon: s.lon, lat: s.lat, name: s.name });
     this.body.querySelector('#tt-alarm-bike').addEventListener('click', () => {
@@ -524,7 +524,7 @@ export class TargetTracker {
     });
   }
 
-  /* ---------------------------- volné kolo --------------------------- */
+  /* ---------------------------- free bike ---------------------------- */
 
   renderFreeBike(id) {
     const b = (state.freeBikes ?? []).find((x) => x.id === id);
@@ -533,31 +533,31 @@ export class TargetTracker {
       <div class="tt-hero">
         <div class="tt-badge" style="background:var(--bike);font-size:15px">⚡</div>
         <div class="tt-hero-txt">
-          <b>Volné kolo #${escapeHtml(b.label)}</b>
-          <span>PILSEN BIKE · mimo stanoviště</span>
+          <b>Free bike #${escapeHtml(b.label)}</b>
+          <span>PILSEN BIKE · outside station</span>
         </div>
       </div>
       <div class="tt-grid">
-        <div class="tt-cell"><span>Dojezd</span>
+        <div class="tt-cell"><span>Range</span>
           <b style="color:${rangeColor(rangeKm(b))}">${rangeKm(b)} km</b></div>
-        <div class="tt-cell"><span>Typ</span><b style="font-size:12px">${escapeHtml(b.typeName ?? 'Freebike')}</b></div>
+        <div class="tt-cell"><span>Type</span><b style="font-size:12px">${escapeHtml(b.typeName ?? 'Freebike')}</b></div>
       </div>
       <div class="sec">
-        <div class="sec-title">Umístění</div>
+        <div class="sec-title">Location</div>
         <div style="font-family:var(--font-mono);font-size:10.5px;line-height:1.7;color:var(--muted)">
-          <div>POZICE <span style="color:var(--white)">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}</span></div>
-          <div>ZÓNA <span style="color:${b.parking?.ok ? 'var(--neon)' : 'var(--red)'}">
-            ${b.parking?.ok ? 'v povolené oblasti' : escapeHtml(b.parking?.reason ?? 'mimo povolenou oblast')}</span></div>
-          ${b.reportedProblem ? '<div style="color:var(--amber)">NAHLÁŠENÁ ZÁVADA</div>' : ''}
+          <div>POSITION <span style="color:var(--white)">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}</span></div>
+          <div>ZONE <span style="color:${b.parking?.ok ? 'var(--neon)' : 'var(--red)'}">
+            ${b.parking?.ok ? 'inside permitted area' : escapeHtml(b.parking?.reason ?? 'outside permitted area')}</span></div>
+          ${b.reportedProblem ? '<div style="color:var(--amber)">REPORTED FAULT</div>' : ''}
         </div>
       </div>
       <div class="sec btn-row">
-        <button class="btn ghost" id="tt-center">CENTROVAT</button>
+        <button class="btn ghost" id="tt-center">CENTER</button>
       </div>`;
-    this.wireCommon({ lon: b.lon, lat: b.lat, name: `Volné kolo #${b.label}` });
+    this.wireCommon({ lon: b.lon, lat: b.lat, name: `Free bike #${b.label}` });
   }
 
-  /* ------------------------------- kamera ---------------------------- */
+  /* ------------------------------- camera ---------------------------- */
 
   renderCam(id) {
     const c = this.webcams.byId(id);
@@ -568,21 +568,21 @@ export class TargetTracker {
         <div class="tt-hero-txt"><b>${escapeHtml(c.name)}</b><span>${escapeHtml(c.area ?? '')}</span></div>
       </div>
       <div class="tt-grid">
-        <div class="tt-cell"><span>Stav</span>
+        <div class="tt-cell"><span>Status</span>
           <b class="${c.status === 'live' ? 'pos' : c.status === 'down' ? 'neg' : 'warn'}">
-            ${c.status === 'live' ? 'LIVE' : c.status === 'down' ? 'MIMO' : 'OVĚŘUJI'}</b></div>
-        <div class="tt-cell"><span>Azimut</span><b>${Math.round(c.heading ?? 0)}°</b></div>
+            ${c.status === 'live' ? 'LIVE' : c.status === 'down' ? 'DOWN' : 'VERIFYING'}</b></div>
+        <div class="tt-cell"><span>Azimuth</span><b>${Math.round(c.heading ?? 0)}°</b></div>
       </div>
       <div class="sec">
-        <div class="sec-title">Zdroj</div>
+        <div class="sec-title">Source</div>
         <div style="font-family:var(--font-mono);font-size:10px;color:var(--muted);line-height:1.6;word-break:break-all">
-          Živý HLS stream městského kamerového systému.<br>
-          <a href="${escapeHtml(c.page)}" target="_blank" rel="noopener" style="color:var(--cyan)">stránka provozovatele</a>
+          Live HLS stream of the city camera system.<br>
+          <a href="${escapeHtml(c.page)}" target="_blank" rel="noopener" style="color:var(--cyan)">operator's page</a>
         </div>
       </div>
       <div class="sec btn-row">
-        <button class="btn wide" id="tt-open-cam">OTEVŘÍT PIP OKNO</button>
-        <button class="btn ghost" id="tt-center">CENTROVAT</button>
+        <button class="btn wide" id="tt-open-cam">OPEN PIP WINDOW</button>
+        <button class="btn ghost" id="tt-center">CENTER</button>
       </div>`;
     this.body.querySelector('#tt-open-cam').addEventListener('click', () => {
       bus.emit('cctv:open', { id: c.id });
@@ -602,17 +602,17 @@ export class TargetTracker {
         <div class="tt-hero-txt"><b>${escapeHtml(p.name)}</b><span>${escapeHtml(p.tags?.kind ?? p.category)}</span></div>
       </div>
       <div class="sec">
-        <div class="sec-title">Detail OSM</div>
+        <div class="sec-title">OSM detail</div>
         <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);line-height:1.8">
-          ${p.tags?.street ? `<div>ADRESA <span style="color:var(--white)">${escapeHtml(p.tags.street)}</span></div>` : ''}
-          ${p.tags?.opening_hours ? `<div>OTEVŘENO <span style="color:var(--white)">${escapeHtml(p.tags.opening_hours)}</span></div>` : ''}
+          ${p.tags?.street ? `<div>ADDRESS <span style="color:var(--white)">${escapeHtml(p.tags.street)}</span></div>` : ''}
+          ${p.tags?.opening_hours ? `<div>OPEN <span style="color:var(--white)">${escapeHtml(p.tags.opening_hours)}</span></div>` : ''}
           ${p.tags?.phone ? `<div>TEL <span style="color:var(--white)">${escapeHtml(p.tags.phone)}</span></div>` : ''}
-          ${p.tags?.website ? `<div>WEB <a style="color:var(--cyan)" target="_blank" rel="noopener" href="${escapeHtml(p.tags.website)}">odkaz</a></div>` : ''}
+          ${p.tags?.website ? `<div>WEB <a style="color:var(--cyan)" target="_blank" rel="noopener" href="${escapeHtml(p.tags.website)}">link</a></div>` : ''}
           <div>OSM <span style="color:var(--white)">${escapeHtml(p.id)}</span></div>
         </div>
       </div>
       <div class="sec btn-row">
-        <button class="btn ghost" id="tt-center">CENTROVAT</button>
+        <button class="btn ghost" id="tt-center">CENTER</button>
       </div>`;
     this.wireCommon({ lon: p.lon, lat: p.lat, name: p.name });
   }
@@ -625,7 +625,7 @@ export class TargetTracker {
   }
 }
 
-/** Časy zastávek přicházejí s fiktivním datem — posuneme je na dnešek. */
+/** Stop times arrive with a fictitious date — shift them to today. */
 function shiftToToday(iso) {
   const t = new Date(iso);
   const now = new Date();

@@ -1,9 +1,9 @@
 /**
- * AlarmPanel — správa uživatelských alarmů
- * ========================================
- * Vysouvací panel se seznamem pravidel a formulářem pro nové.
- * Rychlé přidání jde i z detailu zastávky nebo stanoviště kol
- * (událost `alarm:compose` předvyplní cíl).
+ * AlarmPanel — user alarm management
+ * ==================================
+ * Slide-out panel with a list of rules and a form for new ones.
+ * Quick add also works from the stop detail or the bike station
+ * (the `alarm:compose` event pre-fills the target).
  */
 
 import bus from '../core/EventBus.js';
@@ -12,7 +12,7 @@ import audio from './AudioFX.js';
 import { ALARM_KINDS } from '../engine/AlarmEngine.js';
 import { escapeHtml, hhmm } from '../core/utils.js';
 
-const DAY_LABELS = ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'];
+const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 export class AlarmPanel {
   constructor({ engine, map }) {
@@ -51,10 +51,10 @@ export class AlarmPanel {
   }
 
   /**
-   * Systémová notifikace, pokud ji uživatel povolil.
-   * Notification API je dostupné jen v zabezpečeném kontextu (https nebo
-   * localhost) — na NASu servírovaném přes prosté http tiše odpadne
-   * a alarm zůstane u toastu a zvuku.
+   * System notification, if the user has allowed it.
+   * The Notification API is only available in a secure context (https or
+   * localhost) — on a NAS served over plain http it silently drops out
+   * and the alarm stays with the toast and sound.
    */
   notify(alarm, text) {
     if (!('Notification' in window) || !window.isSecureContext) return;
@@ -65,19 +65,19 @@ export class AlarmPanel {
 
   async requestNotifications() {
     if (!('Notification' in window)) {
-      bus.emit('ui:toast', { text: 'PROHLÍŽEČ NOTIFIKACE NEPODPORUJE', level: 'warn' });
+      bus.emit('ui:toast', { text: 'BROWSER DOES NOT SUPPORT NOTIFICATIONS', level: 'warn' });
       return;
     }
     if (!window.isSecureContext) {
       bus.emit('ui:toast', {
-        text: 'NOTIFIKACE VYŽADUJÍ HTTPS — ALARMY HLÁSÍ TOASTEM A ZVUKEM',
+        text: 'NOTIFICATIONS REQUIRE HTTPS — ALARMS USE TOAST AND SOUND',
         level: 'warn',
       });
       return;
     }
     const res = await Notification.requestPermission();
     bus.emit('ui:toast', {
-      text: res === 'granted' ? 'SYSTÉMOVÉ NOTIFIKACE POVOLENY' : 'NOTIFIKACE ZAMÍTNUTY',
+      text: res === 'granted' ? 'SYSTEM NOTIFICATIONS ENABLED' : 'NOTIFICATIONS DENIED',
       level: res === 'granted' ? 'ok' : 'warn',
     });
   }
@@ -90,25 +90,25 @@ export class AlarmPanel {
 
     this.root.innerHTML = `
       <div class="panel-head">
-        Alarmy <span class="ph-id">${active}/${alarms.length} AKTIVNÍCH</span>
+        Alarms <span class="ph-id">${active}/${alarms.length} ACTIVE</span>
       </div>
       <div class="alarms-body">
         <div class="sec" style="padding-left:0;padding-right:0">
           <div class="btn-row">
-            <button class="btn sm" data-new="departure">+ ODJEZD</button>
-            <button class="btn sm" data-new="arrival">+ PŘÍJEZD VOZU</button>
-            <button class="btn sm" data-new="delay">+ ZPOŽDĚNÍ</button>
-            <button class="btn sm" data-new="bike">+ KOLA</button>
+            <button class="btn sm" data-new="departure">+ DEPARTURE</button>
+            <button class="btn sm" data-new="arrival">+ VEHICLE ARRIVAL</button>
+            <button class="btn sm" data-new="delay">+ DELAY</button>
+            <button class="btn sm" data-new="bike">+ BIKES</button>
           </div>
         </div>
         ${this.draft ? this.formHtml(this.draft) : ''}
         <div class="sec" style="padding-left:0;padding-right:0">
-          <div class="sec-title">Pravidla</div>
-          ${alarms.length ? alarms.map((a) => this.rowHtml(a)).join('') : '<div style="color:var(--muted);font-size:11px;padding:4px 2px">zatím žádné</div>'}
+          <div class="sec-title">Rules</div>
+          ${alarms.length ? alarms.map((a) => this.rowHtml(a)).join('') : '<div style="color:var(--muted);font-size:11px;padding:4px 2px">none yet</div>'}
         </div>
         <div class="sec" style="padding-left:0;padding-right:0">
           <button class="btn sm ghost wide" id="al-notify">
-            POVOLIT SYSTÉMOVÉ NOTIFIKACE${window.isSecureContext ? '' : ' (VYŽADUJE HTTPS)'}
+            ENABLE SYSTEM NOTIFICATIONS${window.isSecureContext ? '' : ' (REQUIRES HTTPS)'}
           </button>
         </div>
       </div>`;
@@ -124,9 +124,9 @@ export class AlarmPanel {
         <div class="al-txt">
           <b>${escapeHtml(kind.label)}</b>
           <span>${escapeHtml(this.engine.describe(a))}</span>
-          ${a.firedCount ? `<span style="color:var(--amber)">spuštěno ${a.firedCount}× · naposledy ${hhmm(a.lastFiredAt)}</span>` : ''}
+          ${a.firedCount ? `<span style="color:var(--amber)">fired ${a.firedCount}× · last at ${hhmm(a.lastFiredAt)}</span>` : ''}
         </div>
-        <button class="btn sm ghost" data-act="toggle" data-id="${a.id}">${a.enabled ? 'ZAP' : 'VYP'}</button>
+        <button class="btn sm ghost" data-act="toggle" data-id="${a.id}">${a.enabled ? 'ON' : 'OFF'}</button>
         <button class="btn sm danger" data-act="del" data-id="${a.id}">✕</button>
       </div>`;
   }
@@ -153,46 +153,46 @@ export class AlarmPanel {
     let specific = '';
     if (kind === 'departure') {
       specific = `
-        <div class="field"><label>ZASTÁVKA</label>${stopSelect(d.stopId)}</div>
-        <div class="field"><label>LINKA <b>nepovinné</b></label>
-          <input type="text" id="al-line" placeholder="např. 4 (prázdné = všechny)" value="${escapeHtml(d.lineName ?? '')}"></div>
-        <div class="field"><label>SMĚR OBSAHUJE <b>nepovinné</b></label>
-          <input type="text" id="al-headsign" placeholder="např. Bory" value="${escapeHtml(d.headsign ?? '')}"></div>
-        <div class="field"><label>UPOZORNIT <b id="al-lead-lbl">${d.leadMin ?? 5} min předem</b></label>
+        <div class="field"><label>STOP</label>${stopSelect(d.stopId)}</div>
+        <div class="field"><label>LINE <b>optional</b></label>
+          <input type="text" id="al-line" placeholder="e.g. 4 (empty = all)" value="${escapeHtml(d.lineName ?? '')}"></div>
+        <div class="field"><label>DIRECTION CONTAINS <b>optional</b></label>
+          <input type="text" id="al-headsign" placeholder="e.g. Bory" value="${escapeHtml(d.headsign ?? '')}"></div>
+        <div class="field"><label>NOTIFY <b id="al-lead-lbl">${d.leadMin ?? 5} min ahead</b></label>
           <input type="range" id="al-lead" min="1" max="30" value="${d.leadMin ?? 5}"></div>`;
     } else if (kind === 'arrival') {
       specific = `
-        <div class="field"><label>ZASTÁVKA</label>${stopSelect(d.stopId)}</div>
-        <div class="field"><label>LINKA <b>nepovinné</b></label>
-          <input type="text" id="al-line" placeholder="např. 2" value="${escapeHtml(d.lineName ?? '')}"></div>
-        <div class="field"><label>SPUSTIT, KDYŽ BUDE DO <b id="al-within-lbl">${d.withinMin ?? 2} min</b></label>
+        <div class="field"><label>STOP</label>${stopSelect(d.stopId)}</div>
+        <div class="field"><label>LINE <b>optional</b></label>
+          <input type="text" id="al-line" placeholder="e.g. 2" value="${escapeHtml(d.lineName ?? '')}"></div>
+        <div class="field"><label>TRIGGER WHEN WITHIN <b id="al-within-lbl">${d.withinMin ?? 2} min</b></label>
           <input type="range" id="al-within" min="1" max="15" value="${d.withinMin ?? 2}"></div>`;
     } else if (kind === 'delay') {
       specific = `
-        <div class="field"><label>LINKA <b>nepovinné</b></label>
-          <input type="text" id="al-line" placeholder="prázdné = kterákoli" value="${escapeHtml(d.lineName ?? '')}"></div>
-        <div class="field"><label>ZPOŽDĚNÍ NAD <b id="al-delay-lbl">${d.minDelayMin ?? 5} min</b></label>
+        <div class="field"><label>LINE <b>optional</b></label>
+          <input type="text" id="al-line" placeholder="empty = any" value="${escapeHtml(d.lineName ?? '')}"></div>
+        <div class="field"><label>DELAY OVER <b id="al-delay-lbl">${d.minDelayMin ?? 5} min</b></label>
           <input type="range" id="al-delay" min="1" max="30" value="${d.minDelayMin ?? 5}"></div>`;
     } else {
       specific = `
-        <div class="field"><label>STANOVIŠTĚ</label>${stationSelect(d.stationId)}</div>
-        <div class="field"><label>POČET KOL ALESPOŇ <b id="al-bikes-lbl">${d.minBikes ?? 1}</b></label>
+        <div class="field"><label>STATION</label>${stationSelect(d.stationId)}</div>
+        <div class="field"><label>AT LEAST BIKES <b id="al-bikes-lbl">${d.minBikes ?? 1}</b></label>
           <input type="range" id="al-bikes" min="1" max="20" value="${d.minBikes ?? 1}"></div>
-        <div class="field"><label>DOJEZD ALESPOŇ <b id="al-range-lbl">${d.minRangeKm != null ? d.minRangeKm + ' km' : 'neřeším'}</b></label>
+        <div class="field"><label>RANGE AT LEAST <b id="al-range-lbl">${d.minRangeKm != null ? d.minRangeKm + ' km' : 'ignore'}</b></label>
           <input type="range" id="al-range" min="0" max="100" step="5" value="${d.minRangeKm ?? 0}"></div>`;
     }
 
     return `
       <div class="sec alarm-form" style="padding-left:0;padding-right:0">
-        <div class="sec-title">Nový alarm — ${escapeHtml(ALARM_KINDS[kind]?.label ?? kind)}</div>
+        <div class="sec-title">New alarm — ${escapeHtml(ALARM_KINDS[kind]?.label ?? kind)}</div>
         ${specific}
-        <div class="field"><label>POČÍTÁ SE AŽ PO <b>hodina</b></label>
+        <div class="field"><label>COUNTS ONLY AFTER <b>time</b></label>
           <input type="time" id="al-after" value="${escapeHtml(d.afterTime ?? '')}"></div>
-        <div class="field"><label>A NEJPOZDĚJI DO <b>nepovinné</b></label>
+        <div class="field"><label>AND NO LATER THAN <b>optional</b></label>
           <input type="time" id="al-before" value="${escapeHtml(d.beforeTime ?? '')}"></div>
         <div class="btn-row" style="margin:6px 0">
-          <button class="btn sm ${d.onlyFirst ? 'on' : ''}" id="al-first">JEN PRVNÍ VÝSKYT</button>
-          <button class="btn sm ${d.repeat === 'once' ? 'on' : ''}" id="al-once">JEDNORÁZOVÝ</button>
+          <button class="btn sm ${d.onlyFirst ? 'on' : ''}" id="al-first">FIRST OCCURRENCE ONLY</button>
+          <button class="btn sm ${d.repeat === 'once' ? 'on' : ''}" id="al-once">ONE-TIME</button>
         </div>
         <div class="days">
           ${DAY_LABELS.map(
@@ -201,8 +201,8 @@ export class AlarmPanel {
           ).join('')}
         </div>
         <div class="btn-row" style="margin-top:8px">
-          <button class="btn" id="al-save">ULOŽIT ALARM</button>
-          <button class="btn ghost" id="al-cancel">ZRUŠIT</button>
+          <button class="btn" id="al-save">SAVE ALARM</button>
+          <button class="btn ghost" id="al-cancel">CANCEL</button>
         </div>
       </div>`;
   }
@@ -217,7 +217,7 @@ export class AlarmPanel {
         const kind = btn.dataset.new;
         const sel = state.selection;
         this.draft = { kind };
-        // předvyplnění z aktuálního výběru
+        // pre-fill from the current selection
         if (kind === 'bike' && sel?.kind === 'bike') {
           const st = state.bikeStations.get(sel.id);
           if (st) Object.assign(this.draft, { stationId: st.id, stationName: st.name });
@@ -267,11 +267,11 @@ export class AlarmPanel {
         if (lbl) lbl.textContent = fmt(Number(el.value));
       });
     };
-    bindRange('al-lead', 'leadMin', (v) => `${v} min předem`);
+    bindRange('al-lead', 'leadMin', (v) => `${v} min ahead`);
     bindRange('al-within', 'withinMin', (v) => `${v} min`);
     bindRange('al-delay', 'minDelayMin', (v) => `${v} min`);
     bindRange('al-bikes', 'minBikes', (v) => String(v));
-    bindRange('al-range', 'minRangeKm', (v) => (v ? `${v} km` : 'neřeším'));
+    bindRange('al-range', 'minRangeKm', (v) => (v ? `${v} km` : 'ignore'));
 
     r.querySelector('#al-line')?.addEventListener('input', (e) => (d.lineName = e.target.value.trim()));
     r.querySelector('#al-headsign')?.addEventListener('input', (e) => (d.headsign = e.target.value.trim()));
@@ -313,13 +313,13 @@ export class AlarmPanel {
         d.stationId = stationSel.value;
         d.stationName = state.bikeStations.get(String(d.stationId))?.name ?? '';
       }
-      // nula na posuvníku znamená „neřeším“
+      // zero on the slider means "ignore"
       if (!d.minRangeKm) d.minRangeKm = null;
 
       this.engine.add(d);
       this.draft = null;
       audio.ok();
-      bus.emit('ui:toast', { text: 'ALARM ULOŽEN', level: 'ok' });
+      bus.emit('ui:toast', { text: 'ALARM SAVED', level: 'ok' });
       this.render();
     });
   }

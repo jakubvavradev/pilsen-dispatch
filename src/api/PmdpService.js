@@ -1,23 +1,23 @@
 /**
- * PmdpService — reálná data Plzeňských městských dopravních podniků
- * =================================================================
+ * PmdpService — real data from the Pilsen city transport company (PMDP)
+ * =====================================================================
  *
- * Všechny endpointy níže jsou veřejné a posílají `Access-Control-Allow-Origin: *`,
- * takže se čtou přímo z prohlížeče bez proxy. Ověřeno proti provozu.
+ * All endpoints below are public and send `Access-Control-Allow-Origin: *`,
+ * so they are read straight from the browser without a proxy. Verified against live traffic.
  *
- *   GET  /zastavky/zastavky        → databáze 325 zastávek: název, souřadnice,
- *                                    bezbariérovost, kompletní seznam linek
- *                                    a jejich směrů
- *   POST /odjezdy/vyhledat         → odjezdová tabule zastávky se ŽIVÝM
- *                                    zpožděním a celou trasou každého spoje
- *   POST /provoz/linkovevedeni     → oficiální geometrie linky (úseky trasy
- *                                    + polohy zastávkových sloupků)
- *   POST /provoz/trasaspoje        → trasa konkrétního spoje včetně zastávek
- *        /signalr (provozHub)      → ŽIVÉ polohy vozidel (SignalR long-polling):
- *                                    poloha, azimut, zpoždění, linka, kurz,
- *                                    následující zastávka, klimatizace
+ *   GET  /zastavky/zastavky        → database of 325 stops: name, coordinates,
+ *                                    accessibility, complete list of lines
+ *                                    and their directions
+ *   POST /odjezdy/vyhledat         → stop departure board with LIVE
+ *                                    delay and the full route of each trip
+ *   POST /provoz/linkovevedeni     → official line geometry (route sections
+ *                                    + positions of stop markers)
+ *   POST /provoz/trasaspoje        → route of a specific trip including stops
+ *        /signalr (provozHub)      → LIVE vehicle positions (SignalR long-polling):
+ *                                    position, bearing, delay, line, course,
+ *                                    next stop, air conditioning
  *
- * Trakce: 1 = tramvaj, 2 = trolejbus, 3 = autobus.
+ * Traction: 1 = tram, 2 = trolleybus, 3 = bus.
  */
 
 import bus from '../core/EventBus.js';
@@ -26,22 +26,22 @@ import { cache, fetchWithTimeout, haversine } from '../core/utils.js';
 
 const FEED_ID = 'transit';
 
-/** TractionType z PMDP → druh dopravy v aplikaci. */
+/** TractionType from PMDP → transport mode in the app. */
 export function tractionMode(t) {
   return { 1: 'tram', 2: 'trolleybus', 3: 'bus' }[t] ?? 'bus';
 }
 
 /**
- * POSTy se posílají jako `application/x-www-form-urlencoded` s tečkovou
- * notací vnořených polí (`Stop.StopId=46`). Není to libovůle:
- * JSON tělo by z prohlížeče spustilo CORS preflight (OPTIONS), na který
- * server odpovídá redirectem — a přesměrování na preflightu je zakázané.
- * Form-encoded POST je naproti tomu „simple request“, projde bez preflightu
- * a ASP.NET si vnořené objekty naváže sám.
+ * POSTs are sent as `application/x-www-form-urlencoded` with dot
+ * notation for nested fields (`Stop.StopId=46`). This is not arbitrary:
+ * a JSON body would trigger a CORS preflight (OPTIONS) from the browser, which the
+ * server answers with a redirect — and redirects on a preflight are forbidden.
+ * A form-encoded POST, on the other hand, is a "simple request", passes without a preflight
+ * and ASP.NET binds the nested objects on its own.
  */
 const formHeaders = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
-/** Zploští objekt do tečkové notace pro model binder ASP.NET. */
+/** Flattens an object into dot notation for the ASP.NET model binder. */
 function toForm(obj, prefix = '', out = new URLSearchParams()) {
   for (const [k, v] of Object.entries(obj)) {
     if (v === null || v === undefined) continue;
@@ -53,16 +53,16 @@ function toForm(obj, prefix = '', out = new URLSearchParams()) {
 }
 
 /* ====================================================================== */
-/*  SignalR 2.x (classic) — minimalistický long-polling klient            */
+/*  SignalR 2.x (classic) — minimalist long-polling client                */
 /* ====================================================================== */
 /**
- * PMDP jede na starém ASP.NET SignalR, který nemá oficiální ESM klienta.
- * Protokol je ale jednoduchý a stačí na něj fetch:
+ * PMDP runs on the old ASP.NET SignalR, which has no official ESM client.
+ * The protocol is simple, though, and fetch is enough for it:
  *
  *   negotiate → connect → start → send(Registrace) → poll → poll → …
  *
- * Server v odpovědi na poll vrací zprávy `{ H: hub, M: metoda, A: [argumenty] }`.
- * Nás zajímá `updateTraffic` s polem vozidel.
+ * In response to a poll the server returns messages `{ H: hub, M: method, A: [arguments] }`.
+ * We care about `updateTraffic` with the array of vehicles.
  */
 class SignalRClient {
   constructor(baseUrl, hubName, { onMessage, onState }) {
@@ -77,7 +77,7 @@ class SignalRClient {
     this.groupsToken = '';
     this.invocationId = 0;
     this.failures = 0;
-    /** ruší běžící long-poll při ukončení, ať po odchodu ze stránky nic neviselo */
+    /** cancels the running long-poll on shutdown so nothing hangs around after leaving the page */
     this.abort = null;
   }
 
@@ -114,9 +114,9 @@ class SignalRClient {
     this.pump();
   }
 
-  /** Volání serverové metody hubu. */
+  /** Invokes a server-side hub method. */
   async invoke(method, args = []) {
-    if (!this.token) throw new Error('SignalR není připojen');
+    if (!this.token) throw new Error('SignalR is not connected');
     const body = new URLSearchParams({
       data: JSON.stringify({ H: this.hub.toLowerCase(), M: method, A: args, I: this.invocationId++ }),
     });
@@ -133,7 +133,7 @@ class SignalRClient {
     return res.json();
   }
 
-  /** Nekonečná smyčka dlouhého dotazování. */
+  /** Infinite long-polling loop. */
   async pump() {
     while (this.running) {
       try {
@@ -141,7 +141,7 @@ class SignalRClient {
         const res = await fetchWithTimeout(
           `${this.base}/poll?${this.qs({ messageId: this.messageId, groupsToken: this.groupsToken })}`,
           { method: 'POST', cache: 'no-store', signal: this.abort.signal },
-          125000, // server drží spojení až ~110 s
+          125000, // the server holds the connection for up to ~110 s
           0,
         );
         const data = await res.json();
@@ -156,7 +156,7 @@ class SignalRClient {
         this.failures++;
         this.onState('error', err);
         if (this.failures >= 3) {
-          // spojení je pryč — postavíme ho znovu od negotiate
+          // the connection is gone — rebuild it from negotiate
           this.onState('reconnecting');
           await new Promise((r) => setTimeout(r, 3000));
           try {
@@ -177,10 +177,10 @@ class SignalRClient {
     try {
       this.abort?.abort();
     } catch {
-      /* už mohl doběhnout */
+      /* may have already finished */
     }
     if (this.token) {
-      // prohlížeč nemusí request stihnout odeslat, proto keepalive
+      // the browser may not manage to send the request, hence keepalive
       fetch(`${this.base}/abort?${this.qs()}`, { method: 'POST', keepalive: true }).catch(() => {});
     }
   }
@@ -193,15 +193,15 @@ class SignalRClient {
 export class PmdpService {
   constructor() {
     this.base = CONFIG.api.pmdp.base;
-    /** @type {Array} surová databáze zastávek */
+    /** @type {Array} raw stop database */
     this.rawStops = [];
-    /** @type {Map<number, object>} StopId → zastávka */
+    /** @type {Map<number, object>} StopId → stop */
     this.stopById = new Map();
-    /** @type {Map<number, object>} číslo linky → { name, mode, nightLine, barrierFree } */
+    /** @type {Map<number, object>} line number → { name, mode, nightLine, barrierFree } */
     this.lines = new Map();
-    /** @type {Map<number, object>} číslo linky → geometrie z linkovevedeni */
+    /** @type {Map<number, object>} line number → geometry from linkovevedeni */
     this.lineGeometry = new Map();
-    /** @type {Map<number, object>} ConnectionId → trasa spoje */
+    /** @type {Map<number, object>} ConnectionId → trip route */
     this.pathCache = new Map();
     this.vehicles = [];
     this.hub = null;
@@ -209,12 +209,12 @@ export class PmdpService {
     this.watchdog = null;
   }
 
-  /* ---------------------------- zastávky ----------------------------- */
+  /* ----------------------------- stops ------------------------------- */
 
   /**
-   * Oficiální databáze zastávek. Obsahuje vše, co zadání požaduje:
-   * skutečný název (žádné „bez názvu“), bezbariérovost, souřadnice
-   * jednotlivých sloupků a kompletní seznam obsluhujících linek se směry.
+   * Official stop database. Contains everything the spec requires:
+   * the real name (no "untitled"), accessibility, coordinates
+   * of individual markers and a complete list of serving lines with directions.
    */
   async loadStops() {
     const key = 'pilsen.pmdp.stops.v1';
@@ -268,7 +268,7 @@ export class PmdpService {
         position: [p.Longitude, p.Latitude],
         barrierFree: !!s.IsBarrierFree,
         placement: p,
-        /** jednotlivé sloupky (nástupiště) */
+        /** individual markers (platforms) */
         markers: (s.Markers ?? [])
           .filter((m) => m.Latitude != null)
           .map((m) => ({ lon: m.Longitude, lat: m.Latitude, code: m.MarkerCode })),
@@ -282,7 +282,7 @@ export class PmdpService {
 
     const stops = [...this.stopById.values()];
     bus.emit('boot:log', {
-      text: `PMDP: ${stops.length} zastávek, ${this.lines.size} linek (bez názvu: ${stops.filter((s) => !s.name).length})`,
+      text: `PMDP: ${stops.length} stops, ${this.lines.size} lines (unnamed: ${stops.filter((s) => !s.name).length})`,
       level: 'ok',
     });
     bus.emit('feed:status', { id: 'stops', state: 'ok', count: stops.length, detail: 'jizdnirady.pmdp.cz' });
@@ -293,7 +293,7 @@ export class PmdpService {
     return [...this.stopById.values()];
   }
 
-  /** Nejbližší zastávky k bodu. */
+  /** Nearest stops to a point. */
   nearestStops(lon, lat, limit = 6, maxM = 900) {
     return this.stops
       .map((s) => ({ stop: s, d: haversine([lon, lat], [s.lon, s.lat]) }))
@@ -302,11 +302,11 @@ export class PmdpService {
       .slice(0, limit);
   }
 
-  /* ------------------------- odjezdová tabule ------------------------ */
+  /* ------------------------- departure board ------------------------- */
 
   /**
-   * Živá odjezdová tabule zastávky. Vrací i celé trasy spojů, takže
-   * z jednoho dotazu vypadne jak tabule, tak podklad pro plánovač.
+   * Live departure board of a stop. Also returns the full routes of trips, so
+   * a single query yields both the board and the basis for the planner.
    */
   async departures(stop, { maxResults = 12, dateTime = null } = {}) {
     const placement = stop.placement ?? {
@@ -345,7 +345,7 @@ export class PmdpService {
       departureAt: Date.parse(d.DepartureTime),
       headsign: d.LastStopName,
       via: d.AdditionalInformation ?? '',
-      /** PMDP publikuje zpoždění v minutách; do sekund se převádí přímo tady */
+      /** PMDP publishes delay in minutes; it is converted to seconds right here */
       delaySec: (d.DelayMin ?? 0) * 60,
       delayMin: d.DelayMin ?? 0,
       leavingInMin: d.LeavingInMin,
@@ -364,8 +364,8 @@ export class PmdpService {
   }
 
   /**
-   * Informační texty k zastávce — výluky, přemístění, dočasné změny.
-   * PMDP je publikuje zvlášť od odjezdů; když nic neběží, vrací prázdné pole.
+   * Information texts for a stop — closures, relocations, temporary changes.
+   * PMDP publishes them separately from departures; when nothing is going on, it returns an empty array.
    */
   async stopInfoTexts(stop) {
     const placement = stop.placement ?? { StopId: stop.stopId, Latitude: stop.lat, Longitude: stop.lon };
@@ -385,9 +385,9 @@ export class PmdpService {
     }));
   }
 
-  /* --------------------------- geometrie ----------------------------- */
+  /* --------------------------- geometry ------------------------------ */
 
-  /** Oficiální trasa linky (úseky + zastávkové sloupky se směrem). */
+  /** Official line route (sections + stop markers with direction). */
   async lineRoute(lineNumber, date = new Date()) {
     if (this.lineGeometry.has(lineNumber)) return this.lineGeometry.get(lineNumber);
     const day = date.toISOString().slice(0, 10);
@@ -410,7 +410,7 @@ export class PmdpService {
       name: data.Line?.Name,
       mode: tractionMode(data.Line?.TractionType),
       nightLine: !!data.Line?.IsNightConnection,
-      /** jednotlivé úseky trasy jako polyline [lon,lat] */
+      /** individual route sections as a polyline [lon,lat] */
       sections: data.LineSections.map((sec) => ({
         id: sec.Id,
         frequency: sec.AbsoluteFrequency,
@@ -429,7 +429,7 @@ export class PmdpService {
     return route;
   }
 
-  /** Natáhne geometrii pro zadané linky (paralelně, s omezením souběhu). */
+  /** Pulls in geometry for the given lines (in parallel, with limited concurrency). */
   async loadLineRoutes(lineNumbers, concurrency = 4) {
     const queue = [...lineNumbers];
     let loaded = 0;
@@ -439,22 +439,22 @@ export class PmdpService {
         try {
           if (await this.lineRoute(n)) loaded++;
         } catch {
-          /* jedna linka navíc nebo míň scénu nezboří */
+          /* one line more or less won't bring the scene down */
         }
       }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
-    bus.emit('boot:log', { text: `PMDP: geometrie ${loaded}/${lineNumbers.length} linek`, level: 'ok' });
+    bus.emit('boot:log', { text: `PMDP: geometry ${loaded}/${lineNumbers.length} lines`, level: 'ok' });
     return loaded;
   }
 
   /**
-   * Postupně dotáhne trasy spojů pro všechna vozidla ve scéně.
-   * Bez toho by se vozidla po mapě pohybovala po vzdušné čáře mezi hlášeními
-   * a v zatáčkách by „krájela roh“. Fronta má omezený souběh, aby jich
-   * 120 najednou nezahltilo server ani prohlížeč.
+   * Gradually pulls in trip routes for all vehicles in the scene.
+   * Without it, vehicles would move across the map in a straight line between reports
+   * and would "cut corners" in turns. The queue has limited concurrency so that
+   * 120 at once don't overwhelm the server or the browser.
    *
-   * @param {Array} vehicles  vozidla z posledního snímku
+   * @param {Array} vehicles  vehicles from the latest snapshot
    * @param {(vehicleId:string, path:object)=>void} onPath
    */
   prefetchPaths(vehicles, onPath) {
@@ -470,7 +470,7 @@ export class PmdpService {
       this._pathQueued.add(key);
       this._pathQueue.push({ key, vehicleId: v.id, connectionId: v.connectionId });
     }
-    // fronta se drží v rozumné délce; vozidla mimo obraz počkají
+    // the queue is kept at a reasonable length; off-screen vehicles will wait
     if (this._pathQueue.length > 400) this._pathQueue.splice(0, this._pathQueue.length - 400);
 
     const limit = CONFIG.api.pmdp.pathConcurrency;
@@ -483,8 +483,8 @@ export class PmdpService {
             const path = await this.connectionPath(job.connectionId);
             if (path?.geometry?.length > 1) onPath(job.vehicleId, path);
           } catch {
-            // spoj se nepodařilo dotáhnout — vozidlo pojede po syrových
-            // souřadnicích a zkusí se to zas, až se objeví znovu
+            // the trip could not be fetched — the vehicle will run on raw
+            // coordinates and it will be retried once it shows up again
             this._pathQueued.delete(job.key);
           }
         }
@@ -493,7 +493,7 @@ export class PmdpService {
     }
   }
 
-  /** Trasa konkrétního spoje (pro Target Tracking a snap vozidla na trasu). */
+  /** Route of a specific trip (for Target Tracking and snapping the vehicle to the route). */
   async connectionPath(connectionId) {
     if (this.pathCache.has(connectionId)) return this.pathCache.get(connectionId);
     const res = await fetchWithTimeout(
@@ -534,11 +534,11 @@ export class PmdpService {
     return path;
   }
 
-  /* --------------------------- živý provoz --------------------------- */
+  /* --------------------------- live traffic -------------------------- */
 
   async startLiveTraffic() {
     const lineNumbers = [...this.lines.keys()];
-    if (!lineNumbers.length) throw new Error('nejdřív je potřeba načíst zastávky');
+    if (!lineNumbers.length) throw new Error('stops need to be loaded first');
 
     this.hub = new SignalRClient(`${this.base}/signalr`, 'provozHub', {
       onMessage: (method, args) => {
@@ -549,23 +549,23 @@ export class PmdpService {
         if (state === 'connected') {
           bus.emit('feed:status', { id: FEED_ID, state: 'ok', detail: 'SignalR provozHub' });
         } else if (state === 'reconnecting') {
-          bus.emit('feed:status', { id: FEED_ID, state: 'err', detail: 'obnovuji spojení…' });
-          bus.emit('ui:toast', { text: 'ŽIVÝ FEED PMDP — OBNOVUJI SPOJENÍ', level: 'warn' });
+          bus.emit('feed:status', { id: FEED_ID, state: 'err', detail: 'reconnecting…' });
+          bus.emit('ui:toast', { text: 'LIVE PMDP FEED — RECONNECTING', level: 'warn' });
         } else if (state === 'error') {
-          bus.emit('feed:status', { id: FEED_ID, state: 'err', detail: err?.message ?? 'chyba pollu' });
+          bus.emit('feed:status', { id: FEED_ID, state: 'err', detail: err?.message ?? 'poll error' });
         }
       },
     });
 
     await this.hub.start();
     await this.hub.invoke('Registrace', [lineNumbers]);
-    bus.emit('boot:log', { text: `PMDP: živý provoz zaregistrován (${lineNumbers.length} linek)`, level: 'ok' });
+    bus.emit('boot:log', { text: `PMDP: live traffic registered (${lineNumbers.length} lines)`, level: 'ok' });
 
-    // Hlídač: když do 90 s nepřijde žádná zpráva, spojení restartujeme.
+    // Watchdog: if no message arrives within 90 s, we restart the connection.
     clearInterval(this.watchdog);
     this.watchdog = setInterval(() => {
       if (this.lastUpdate && Date.now() - this.lastUpdate > 90000) {
-        bus.emit('feed:status', { id: FEED_ID, state: 'err', detail: 'bez dat > 90 s' });
+        bus.emit('feed:status', { id: FEED_ID, state: 'err', detail: 'no data > 90 s' });
         this.restartLiveTraffic();
       }
     }, 30000);
@@ -632,7 +632,7 @@ export class PmdpService {
       latencyMs: Math.max(0, now - (Date.parse(list[0]?.Timestamp) || now)),
     });
 
-    // mimořádnosti do tickeru — vozidla se zpožděním nad 3 minuty
+    // anomalies for the ticker — vehicles delayed by more than 3 minutes
     const late = vehicles
       .filter((v) => v.delayMin >= 3)
       .sort((a, b) => b.delayMin - a.delayMin)
@@ -640,7 +640,7 @@ export class PmdpService {
       .map((v) => ({
         id: `late-${v.id}`,
         severity: v.delayMin >= 8 ? 'high' : 'medium',
-        text: `Linka ${v.label} (voz ${v.vehicleNumber}) — zpoždění ${v.delayMin} min, směr ${v.headsign}`,
+        text: `Line ${v.label} (vehicle ${v.vehicleNumber}) — delay ${v.delayMin} min, direction ${v.headsign}`,
       }));
     bus.emit('alerts:update', { alerts: late });
   }

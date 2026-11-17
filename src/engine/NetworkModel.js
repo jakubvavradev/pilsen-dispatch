@@ -1,15 +1,15 @@
 /**
- * NetworkModel — síťový model postavený z reálných dat PMDP
+ * NetworkModel — network model built from real PMDP data
  * =========================================================
  *
- * Nahrazuje dřívější ručně psanou kostru. Vstupem je `PmdpService`:
- *   • zastávky   → oficiální databáze (název, souřadnice, bezbariérovost,
- *                  seznam obsluhujících linek a jejich směrů)
- *   • linky      → odvozené ze zastávek (číslo, název, trakce, noční provoz)
- *   • geometrie  → oficiální trasy linek z `/provoz/linkovevedeni`
+ * Replaces the earlier hand-written skeleton. Input is `PmdpService`:
+ *   • stops      → official database (name, coordinates, accessibility,
+ *                  list of serving lines and their directions)
+ *   • lines      → derived from stops (number, name, traction, night service)
+ *   • geometry   → official line routes from `/provoz/linkovevedeni`
  *
- * Model konzumuje mapa (vykreslení tratí a zastávek), plánovač (pěší přestupy)
- * i Target Tracker (dohledání jmen zastávek).
+ * The model is consumed by the map (drawing tracks and stops), the planner (walking transfers)
+ * and the Target Tracker (looking up stop names).
  */
 
 import { SpatialIndex, cumulativeDistances, haversine } from '../core/utils.js';
@@ -20,13 +20,13 @@ export class NetworkModel {
     this.stopById = new Map(); // 'pmdp:<StopId>' → stop
     this.stopByNumericId = new Map(); // StopId → stop
     this.lines = [];
-    this.lineById = new Map(); // číslo linky → linka
-    this.routes = []; // úseky pro vykreslení mapy
+    this.lineById = new Map(); // line number → line
+    this.routes = []; // segments for map rendering
     this.index = new SpatialIndex(0.006);
     this.source = 'pmdp';
   }
 
-  /** Naplní model ze služby PMDP (po `loadStops()`). */
+  /** Fills the model from the PMDP service (after `loadStops()`). */
   setFromPmdp(pmdp) {
     this.stops = pmdp.stops;
     this.stopById = new Map(this.stops.map((s) => [s.id, s]));
@@ -36,7 +36,7 @@ export class NetworkModel {
       ...l,
       id: l.number,
       label: l.name,
-      /** zastávky, na kterých linka staví (z databáze zastávek) */
+      /** stops the line serves (from the stop database) */
       stopIds: [],
       directions: [],
     }));
@@ -62,14 +62,14 @@ export class NetworkModel {
     return this;
   }
 
-  /** Doplní oficiální geometrii linky (volá se postupně, jak se stahuje). */
+  /** Adds the official line geometry (called incrementally as it is downloaded). */
   setLineGeometry(route) {
     const line = this.lineById.get(route.number);
     if (!line) return;
     line.geometry = route;
     line.markers = route.markers;
 
-    // úseky pro vykreslení; každý si nese kumulativní délky kvůli snapu vozidel
+    // segments for rendering; each carries cumulative distances for vehicle snapping
     for (const sec of route.sections) {
       this.routes.push({
         id: `${route.number}.${sec.id}`,
@@ -84,7 +84,7 @@ export class NetworkModel {
     }
   }
 
-  /** Spojitá polyline linky pro snap vozidel — sestavená z jejích úseků. */
+  /** Continuous line polyline for vehicle snapping — assembled from its segments. */
   lineSections(lineNumber) {
     return this.routes.filter((r) => r.lineNumber === lineNumber);
   }

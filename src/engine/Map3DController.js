@@ -1,14 +1,14 @@
 /**
  * Map3DController
  * ===============
- * MapLibre GL (podklad, 3D zástavba) + deck.gl (všechny live vrstvy).
+ * MapLibre GL (basemap, 3D buildings) + deck.gl (all live layers).
  *
- * Obsahuje:
- *   • generátor „dark tactical“ stylu nad OpenMapTiles dlaždicemi
- *   • 3D vozidla jako extrudované chevrony orientované podle kurzu
- *   • světelné stopy (TripsLayer), predikční vektory, heatmapu hustoty
- *   • Target Tracking kameru (third-person follow)
- *   • vykreslení naplánované trasy
+ * Contains:
+ *   • a "dark tactical" style generator on top of OpenMapTiles tiles
+ *   • 3D vehicles as extruded chevrons oriented by heading
+ *   • light trails (TripsLayer), prediction vectors, density heatmap
+ *   • Target Tracking camera (third-person follow)
+ *   • rendering of the planned route
  */
 
 import maplibregl from 'maplibre-gl';
@@ -31,12 +31,12 @@ import state from '../core/State.js';
 import { clamp, lerpAngle, hhmm } from '../core/utils.js';
 import { buildVehicleGeometry, modelHeight, modelLength } from './VehicleModels.js';
 
-/* ===================== styl podkladové mapy =========================== */
+/* ===================== basemap style =========================== */
 
 /**
- * Paleta podkladu. Držíme se tmavého tónu, ale ne tak tmavého, aby město
- * splynulo s pozadím — zástavba a silnice musí být čitelné i vedle svítících
- * vektorů deck.gl.
+ * Basemap palette. We stick to a dark tone, but not so dark that the city
+ * blends into the background — buildings and roads must stay legible even
+ * next to the glowing deck.gl vectors.
  */
 const C = {
   bg: '#04090c',
@@ -94,7 +94,7 @@ function buildTacticalStyle() {
         'source-layer': 'waterway',
         paint: { 'line-color': C.waterLine, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 16, 3] },
       },
-      /* --- silnice: tenké neonové vektory --- */
+      /* --- roads: thin neon vectors --- */
       {
         id: 'road-minor',
         type: 'line',
@@ -154,7 +154,7 @@ function buildTacticalStyle() {
           'line-dasharray': [3, 2],
         },
       },
-      /* --- 3D zástavba --- */
+      /* --- 3D buildings --- */
       {
         id: 'buildings-3d',
         type: 'fill-extrusion',
@@ -177,7 +177,7 @@ function buildTacticalStyle() {
           'fill-extrusion-vertical-gradient': true,
         },
       },
-      /* --- popisky --- */
+      /* --- labels --- */
       {
         id: 'label-place',
         type: 'symbol',
@@ -224,12 +224,12 @@ function buildTacticalStyle() {
 }
 
 /**
- * Má se zapnout MSAA?
+ * Should MSAA be enabled?
  *
- * Multisamplovaný WebGL kontext je v softwarových rendererech (SwiftShader,
- * llvmpipe — typicky VM, vzdálená plocha, headless prohlížeč) rozbitý:
- * MapLibre hlásí, že vrstvy vykreslil, ale plátno zůstane černé. Proto se
- * antialiasing zapíná jen tam, kde je pod rukama skutečná GPU.
+ * A multisampled WebGL context is broken in software renderers (SwiftShader,
+ * llvmpipe — typically VMs, remote desktop, headless browser):
+ * MapLibre reports that it rendered the layers, but the canvas stays black. So
+ * antialiasing is enabled only where a real GPU is present.
  */
 function preferAntialias() {
   const cfg = CONFIG.map.antialias;
@@ -241,16 +241,16 @@ function preferAntialias() {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    if (!renderer) return false; // neznámý renderer → raději bez MSAA
+    if (!renderer) return false; // unknown renderer → better without MSAA
     return !/swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(renderer);
   } catch {
     return false;
   }
 }
 
-/* ========================= ikony (procedurální) ======================== */
+/* ========================= icons (procedural) ======================== */
 
-/** Vygeneruje atlas ikon do canvasu — žádné externí assety. */
+/** Generates the icon atlas into a canvas — no external assets. */
 function makeIconAtlas() {
   const size = 64;
   const glyphs = ['cam', 'bike', 'pin-a', 'pin-b'];
@@ -299,7 +299,7 @@ function makeIconAtlas() {
       ctx.lineTo(6, -14);
       ctx.stroke();
     } else {
-      // špendlík: A = start (kruh), B = cíl (trojúhelník)
+      // pin: A = start (circle), B = destination (triangle)
       ctx.beginPath();
       ctx.moveTo(0, 22);
       ctx.lineTo(-13, -4);
@@ -332,8 +332,8 @@ export class Map3DController {
   /**
    * @param {HTMLElement} container
    * @param {{preserveDrawingBuffer?: boolean}} options
-   *   preserveDrawingBuffer se hodí, když chceš z mapy číst pixely
-   *   (export snímku, automatizované testy) — jinak ho nech vypnutý, stojí výkon.
+   *   preserveDrawingBuffer is useful when you want to read pixels from the map
+   *   (snapshot export, automated tests) — otherwise leave it off, it costs performance.
    */
   constructor(container, options = {}) {
     this.container = container;
@@ -393,7 +393,7 @@ export class Map3DController {
         done = true;
         if (!ok) {
           bus.emit('boot:log', {
-            text: 'MAPA: vektorové dlaždice nedostupné — jedu bez podkladu',
+            text: 'MAP: vector tiles unavailable — running without basemap',
             level: 'warn',
           });
         }
@@ -401,7 +401,7 @@ export class Map3DController {
       };
       this.map.once('load', () => finish(true));
       this.map.once('error', (e) => {
-        // chyba dlaždic aplikaci nesmí zabít
+        // a tile error must not kill the app
         console.warn('[map]', e?.error?.message ?? e);
       });
       setTimeout(() => finish(false), 12000);
@@ -411,7 +411,7 @@ export class Map3DController {
     this.installInteractions();
 
     bus.emit('boot:log', {
-      text: `MAPA: 3D scéna inicializována (MSAA ${antialias ? 'zap' : 'vyp — softwarový rendering'})`,
+      text: `MAP: 3D scene initialized (MSAA ${antialias ? 'on' : 'off — software rendering'})`,
       level: 'ok',
     });
     return this;
@@ -433,7 +433,7 @@ export class Map3DController {
       this.overlay = create(CONFIG.map.interleaved);
       this.map.addControl(this.overlay);
     } catch (err) {
-      console.warn('[deck] interleaved režim selhal, přepínám na overlay', err);
+      console.warn('[deck] interleaved mode failed, switching to overlay', err);
       this.overlay = create(false);
       this.map.addControl(this.overlay);
     }
@@ -441,7 +441,7 @@ export class Map3DController {
 
   installInteractions() {
     this.map.on('click', () => {
-      // klik mimo objekt = zrušení výběru (deck si klik na objekt vezme dřív)
+      // click outside an object = clear selection (deck handles an object click first)
       setTimeout(() => {
         if (!this._pickedThisTick) state.clearSelection();
         this._pickedThisTick = false;
@@ -477,10 +477,10 @@ export class Map3DController {
       return {
         html:
           `<b>${o.label}</b> ${o.headsign ?? ''}<br/>` +
-          `${Math.round(o.renderSpeedKmh ?? 0)} km/h · zpoždění ${Math.round((o.delaySec ?? 0) / 60)} min<br/>` +
-          `vůz ${o.vehicleNumber ?? '—'} → ${o.nextStopName ?? '—'}<br/>` +
-          `<span style="opacity:.7">${o.barrierFree ? 'nízkopodlažní' : 'vysokopodlažní'}` +
-          `${o.airConditioned ? ' · klimatizace' : ''}</span>`,
+          `${Math.round(o.renderSpeedKmh ?? 0)} km/h · delay ${Math.round((o.delaySec ?? 0) / 60)} min<br/>` +
+          `vehicle ${o.vehicleNumber ?? '—'} → ${o.nextStopName ?? '—'}<br/>` +
+          `<span style="opacity:.7">${o.barrierFree ? 'low-floor' : 'high-floor'}` +
+          `${o.airConditioned ? ' · air conditioning' : ''}</span>`,
         className: 'deck-tooltip',
       };
     }
@@ -488,18 +488,18 @@ export class Map3DController {
       const best = o.bikeList?.[0];
       return {
         html:
-          `<b>${o.name}</b><br/>elektrokol: ${o.bikes} · volné doky: ${o.docks ?? '?'}` +
+          `<b>${o.name}</b><br/>e-bikes: ${o.bikes} · free docks: ${o.docks ?? '?'}` +
           (best
-            ? `<br/>nejdelší dojezd: ${Math.round(best.rangeM / 1000)} km`
-            : '<br/>žádné kolo k dispozici'),
+            ? `<br/>longest range: ${Math.round(best.rangeM / 1000)} km`
+            : '<br/>no bike available'),
         className: 'deck-tooltip',
       };
     }
     if (o.__kind === 'freebike') {
       return {
         html:
-          `<b>Volné kolo #${o.label}</b><br/>dojezd ${Math.round((o.rangeM ?? 0) / 1000)} km` +
-          `<br/><span style="opacity:.7">${o.parking?.ok ? 'stojí v povolené oblasti' : `POZOR: ${o.parking?.reason ?? 'mimo zónu'}`}</span>`,
+          `<b>Free bike #${o.label}</b><br/>range ${Math.round((o.rangeM ?? 0) / 1000)} km` +
+          `<br/><span style="opacity:.7">${o.parking?.ok ? 'parked in an allowed area' : `WARNING: ${o.parking?.reason ?? 'outside the zone'}`}</span>`,
         className: 'deck-tooltip',
       };
     }
@@ -509,21 +509,21 @@ export class Map3DController {
         html:
           `<b>${o.zone.name}</b><br/>` +
           (o.zone.forbidden
-            ? 'zákaz jízdy i vrácení kola'
-            : 'provozní oblast Pilsen Bike — mimo ni se nesmí jezdit') +
+            ? 'riding and returning bikes prohibited'
+            : 'Pilsen Bike operating area — riding outside it is not allowed') +
           (r.maximum_speed_kph ? `<br/>limit ${r.maximum_speed_kph} km/h` : ''),
         className: 'deck-tooltip',
       };
     }
     if (o.__kind === 'cam') {
-      return { html: `<b>CAM ${o.name}</b><br/>${o.area ?? ''}<br/>klik = otevřít PIP`, className: 'deck-tooltip' };
+      return { html: `<b>CAM ${o.name}</b><br/>${o.area ?? ''}<br/>click = open PIP`, className: 'deck-tooltip' };
     }
     if (o.__kind === 'stop') {
       return {
         html:
-          `<b>${o.name}</b><br/>linky: ${(o.lineNames ?? []).join(', ') || '—'}` +
-          `<br/>${o.barrierFree ? 'bezbariérová' : 'bez bezbariérového přístupu'}` +
-          '<br/><span style="opacity:.7">klik = odjezdová tabule</span>',
+          `<b>${o.name}</b><br/>lines: ${(o.lineNames ?? []).join(', ') || '—'}` +
+          `<br/>${o.barrierFree ? 'wheelchair accessible' : 'no wheelchair access'}` +
+          '<br/><span style="opacity:.7">click = departure board</span>',
         className: 'deck-tooltip',
       };
     }
@@ -536,11 +536,11 @@ export class Map3DController {
     return null;
   }
 
-  /* --------------------------- data pro vrstvy ------------------------ */
+  /* --------------------------- layer data ------------------------ */
 
   setNetwork(network) {
     this.network = network;
-    // oficiální úseky vedení linek PMDP (jeden záznam = jeden úsek trasy)
+    // official PMDP line route segments (one record = one route segment)
     this.data.routes = (network.routes ?? []).map((r) => ({
       id: r.id,
       path: r.path,
@@ -577,7 +577,7 @@ export class Map3DController {
     this.searchPin = place;
   }
 
-  /* ------------------------------ kamera ------------------------------ */
+  /* ------------------------------ camera ------------------------------ */
 
   startFollow(vehicleId) {
     this.follow.id = vehicleId;
@@ -623,7 +623,7 @@ export class Map3DController {
     if (layer) this.map.setLayoutProperty('buildings-3d', 'visibility', on ? 'visible' : 'none');
   }
 
-  /* ------------------------------ vrstvy ------------------------------ */
+  /* ------------------------------ layers ------------------------------ */
 
   buildLayers(nowMs) {
     const L = state.layers;
@@ -631,7 +631,7 @@ export class Map3DController {
     const layers = [];
     const sel = state.selection;
 
-    /* --- trasy linek --- */
+    /* --- line routes --- */
     if (L.routes) {
       const visible = this.data.routes.filter((r) => L[r.mode] !== false);
       layers.push(
@@ -664,7 +664,7 @@ export class Map3DController {
       );
     }
 
-    /* --- zastávky --- */
+    /* --- stops --- */
     if (L.stops) {
       layers.push(
         new ScatterplotLayer({
@@ -684,7 +684,7 @@ export class Map3DController {
       );
     }
 
-    /* --- heatmapa hustoty --- */
+    /* --- density heatmap --- */
     if (L.heatmap && this.data.vehicles.length) {
       layers.push(
         new HeatmapLayer({
@@ -708,7 +708,7 @@ export class Map3DController {
       );
     }
 
-    /* --- světelné stopy --- */
+    /* --- light trails --- */
     if (L.trails) {
       const trailData = this.data.vehicles.filter((v) => L[v.mode] !== false && v.trail?.length > 2);
       layers.push(
@@ -731,7 +731,7 @@ export class Map3DController {
       );
     }
 
-    /* --- predikční vektory --- */
+    /* --- prediction vectors --- */
     if (L.predict) {
       const predData = this.data.vehicles.filter(
         (v) => L[v.mode] !== false && v.predictions?.length && (v.renderSpeedKmh ?? 0) > 3,
@@ -764,7 +764,7 @@ export class Map3DController {
       );
     }
 
-    /* --- 3D vozidla (procedurální modely podle druhu dopravy) --- */
+    /* --- 3D vehicles (procedural models by transport mode) --- */
     const vehicles = this.data.vehicles.filter((v) => L[v.mode] !== false);
     if (vehicles.length) {
       const model = buildVehicleGeometry(vehicles, {
@@ -775,7 +775,7 @@ export class Map3DController {
       const scale = model.scale;
 
       layers.push(
-        // podsvícení pod vozem — glow na vozovce a zároveň terč pro klikání
+        // backlight under the vehicle — glow on the road and also a click target
         new ScatterplotLayer({
           id: 'vehicle-glow',
           data: vehicles,
@@ -790,7 +790,7 @@ export class Map3DController {
           parameters: { depthTest: false },
           updateTriggers: { getRadius: [scale] },
         }),
-        // skříň, okna, střecha, světla — každý díl vlastní extruze
+        // body, windows, roof, lights — each part is its own extrusion
         new SolidPolygonLayer({
           id: 'vehicle-body',
           data: model.parts,
@@ -807,7 +807,7 @@ export class Map3DController {
           },
           parameters: { depthTest: true },
         }),
-        // sběrače tramvají a tyče trolejbusů
+        // tram pantographs and trolleybus poles
         new PathLayer({
           id: 'vehicle-poles',
           data: model.poles,
@@ -844,7 +844,7 @@ export class Map3DController {
         }),
       );
 
-      // multi-lock: prstenec kolem každého uzamčeného vozu + jeho číslo
+      // multi-lock: a ring around every locked vehicle + its number
       const locked = vehicles.filter((v) => state.lockedVehicles.includes(v.id));
       if (locked.length) {
         const pulse = 0.5 + 0.5 * Math.sin(nowMs / 340);
@@ -882,7 +882,7 @@ export class Map3DController {
         );
       }
 
-      // kroužek kolem sledovaného cíle
+      // ring around the tracked target
       const target = vehicles.find((v) => v.id === sel?.id);
       if (target) {
         const pulse = 0.5 + 0.5 * Math.sin(nowMs / 260);
@@ -905,7 +905,7 @@ export class Map3DController {
       }
     }
 
-    /* --- zóny Pilsen Bike (zákazy a provozní oblast) --- */
+    /* --- Pilsen Bike zones (prohibitions and operating area) --- */
     if (L.zones && this.data.zones.length) {
       const forbidden = this.data.zones.filter((z) => z.forbidden);
       const area = this.data.zones.filter((z) => z.operatingArea);
@@ -913,10 +913,11 @@ export class Map3DController {
         (z.geometry.type === 'MultiPolygon' ? z.geometry.coordinates : [z.geometry.coordinates]);
 
       /*
-       * Mimo provozní oblast platí globální zákaz jízdy, takže hranice není
-       * jen orientační čára — je to místo, kam se s kolem nesmí. Kreslí se
-       * proto jako výrazný obrys a okolí se ztlumí: velký obdélník kolem
-       * města s provozní oblastí vyříznutou jako díra.
+       * Outside the operating area a global riding ban applies, so the boundary
+       * is not just an orientation line — it is where you must not ride a bike.
+       * It is therefore drawn as a prominent outline and the surroundings are
+       * dimmed: a large rectangle around the city with the operating area
+       * cut out as a hole.
        */
       const outside = area.length
         ? [
@@ -964,7 +965,7 @@ export class Map3DController {
           id: 'bike-area-label',
           data: zoom > 11.5 ? area.map((z) => ({ zone: z, position: areaEdgeLabel(z) })) : [],
           getPosition: (d) => d.position,
-          getText: () => 'HRANICE PROVOZNÍ OBLASTI PILSEN BIKE — DÁL SE NESMÍ',
+          getText: () => 'PILSEN BIKE OPERATING AREA BOUNDARY — DO NOT RIDE BEYOND',
           getSize: 10,
           getColor: [206, 170, 255, 235],
           fontFamily: '"Share Tech Mono", monospace',
@@ -993,7 +994,7 @@ export class Map3DController {
           id: 'bike-zone-labels',
           data: zoom > 13 ? forbidden.map((z) => ({ zone: z, position: zoneCenter(z) })) : [],
           getPosition: (d) => d.position,
-          getText: (d) => `ZÁKAZ VRÁCENÍ · ${d.zone.name}`,
+          getText: (d) => `NO RETURN · ${d.zone.name}`,
           getSize: 10,
           getColor: [255, 120, 140, 230],
           fontFamily: '"Share Tech Mono", monospace',
@@ -1007,7 +1008,7 @@ export class Map3DController {
       );
     }
 
-    /* --- volná kola mimo stanoviště --- */
+    /* --- free bikes outside stations --- */
     if (L.bikes && this.data.freeBikes.length) {
       layers.push(
         new ScatterplotLayer({
@@ -1042,7 +1043,7 @@ export class Map3DController {
       );
     }
 
-    /* --- stojany kol --- */
+    /* --- bike racks --- */
     if (L.bikes && this.data.bikes.length) {
       layers.push(
         new ScatterplotLayer({
@@ -1091,7 +1092,7 @@ export class Map3DController {
       );
     }
 
-    /* --- kamery --- */
+    /* --- cameras --- */
     if (L.cams && this.data.cams.length) {
       const pulse = 0.5 + 0.5 * Math.sin(nowMs / 500);
       layers.push(
@@ -1162,12 +1163,12 @@ export class Map3DController {
       );
     }
 
-    /* --- vlastní poloha --- */
+    /* --- own position --- */
     if (this.data.myPosition) {
       const me = this.data.myPosition;
       const pulse = 0.5 + 0.5 * Math.sin(nowMs / 700);
       layers.push(
-        // kruh přesnosti měření
+        // measurement accuracy circle
         new ScatterplotLayer({
           id: 'me-accuracy',
           data: [me],
@@ -1199,7 +1200,7 @@ export class Map3DController {
           id: 'me-label',
           data: [me],
           getPosition: (d) => [d.lon, d.lat],
-          getText: () => 'MOJE POLOHA',
+          getText: () => 'MY POSITION',
           getSize: 9,
           getColor: [36, 215, 255, 230],
           getPixelOffset: [0, -18],
@@ -1214,7 +1215,7 @@ export class Map3DController {
       );
     }
 
-    /* --- naplánovaná trasa --- */
+    /* --- planned route --- */
     if (this.searchPin) {
       const pin = this.searchPin;
       layers.push(
@@ -1261,13 +1262,13 @@ export class Map3DController {
   }
 }
 
-/* ------------------------------ pomocné -------------------------------- */
+/* ------------------------------ helpers -------------------------------- */
 
 function p3(pos, z) {
   return [pos[0], pos[1], z];
 }
 
-/** Nejsevernější bod provozní oblasti — tam se posadí popisek hranice. */
+/** Northernmost point of the operating area — the boundary label is placed there. */
 function areaEdgeLabel(zone) {
   const polys =
     zone.geometry.type === 'MultiPolygon' ? zone.geometry.coordinates : [zone.geometry.coordinates];
@@ -1280,7 +1281,7 @@ function areaEdgeLabel(zone) {
   return best ?? [0, 0];
 }
 
-/** Těžiště prvního prstence zóny — kam posadit její popisek. */
+/** Centroid of a zone's first ring — where to place its label. */
 function zoneCenter(zone) {
   const polys = zone.geometry.type === 'MultiPolygon' ? zone.geometry.coordinates : [zone.geometry.coordinates];
   const ring = polys[0]?.[0] ?? [];
@@ -1294,7 +1295,7 @@ function zoneCenter(zone) {
   return [x / ring.length, y / ring.length];
 }
 
-/** Body plynoucí po úseku trasy — vizuál „proudění“. */
+/** Dots flowing along a route leg — a "flow" visual. */
 function flowDots(leg, phase) {
   const g = leg.geometry;
   if (!g || g.length < 2) return [];

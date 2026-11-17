@@ -1,11 +1,11 @@
 # =============================================================================
-#  PILSEN TACTICAL DISPATCH na NAS
+#  PILSEN TACTICAL DISPATCH on a NAS
 #
 #    docker compose up -d --build
-#    → http://<adresa-nasu>:8088
+#    → http://<nas-address>:8088
 #
-#  Port se dá změnit proměnnou PORT (nebo přímo tady). Aplikace nepotřebuje
-#  žádné klíče ani svazky — data tahá z veřejných API.
+#  The port can be changed via the PORT variable (or directly here). The app doesn't need
+#  any keys or volumes — it pulls data from public APIs.
 # =============================================================================
 
 services:
@@ -14,7 +14,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        # na NASu bývá jen softwarové vykreslování ve VM; 'auto' si poradí samo
+        # a NAS usually has only software rendering in a VM; 'auto' handles it by itself
         VITE_MAP_ANTIALIAS: auto
         VITE_RADAR: "false"
         VITE_AUDIO: "true"

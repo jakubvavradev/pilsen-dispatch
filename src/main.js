@@ -1,11 +1,11 @@
 /**
- * PILSEN TACTICAL DISPATCH — vstupní bod
+ * PILSEN TACTICAL DISPATCH — entry point
  * ======================================
- * Sestaví dispečink nad reálnými daty:
- *   PMDP        zastávky, odjezdy, geometrie linek, živé polohy vozidel
- *   Pilsen Bike GBFS 3.0 se stavem baterie a dojezdem každého elektrokola
- *   plzen.eu    živé HLS streamy městských webkamer
- *   OSM         POI a podkladová mapa
+ * Builds the dispatch center on top of real data:
+ *   PMDP        stops, departures, line geometry, live vehicle positions
+ *   Pilsen Bike GBFS 3.0 with battery state and range of every e-bike
+ *   plzen.eu    live HLS streams of city webcams
+ *   OSM         POIs and base map
  */
 
 import CONFIG from './config.js';
@@ -34,7 +34,7 @@ import audio from './ui/AudioFX.js';
 
 import { escapeHtml } from './core/utils.js';
 
-/* ============================ boot sekvence =========================== */
+/* ============================ boot sequence =========================== */
 
 const bootLog = document.getElementById('boot-log');
 const bootBar = document.getElementById('boot-bar-fill');
@@ -46,7 +46,7 @@ function log(text, level = '') {
   if (!bootLog) return;
   const line = document.createElement('div');
   line.className = level;
-  const stamp = new Date().toLocaleTimeString('cs-CZ', { hour12: false });
+  const stamp = new Date().toLocaleTimeString('en-GB', { hour12: false });
   line.innerHTML = `<span style="opacity:.45">[${stamp}]</span> ${escapeHtml(text)}`;
   bootLog.appendChild(line);
   while (bootLog.children.length > 12) bootLog.firstChild.remove();
@@ -62,34 +62,34 @@ bus.on('boot:log', ({ text, level }) => log(text, level));
 /* =============================== start =============================== */
 
 async function boot() {
-  log('INICIALIZACE JÁDRA…', 'ok');
+  log('INITIALIZING CORE…', 'ok');
   if (CONFIG.fileMode) {
-    log('SOUBOROVÝ REŽIM — POI A NAŠEPTÁVAČ ADRES NEJSOU K DISPOZICI', 'warn');
+    log('FILE MODE — POIS AND ADDRESS AUTOCOMPLETE UNAVAILABLE', 'warn');
   }
   progress(4);
 
-  /* --- 1. síť zastávek a linek z oficiální databáze PMDP --- */
-  log('NAČÍTÁM DATABÁZI ZASTÁVEK PMDP…');
+  /* --- 1. network of stops and lines from the official PMDP database --- */
+  log('LOADING PMDP STOP DATABASE…');
   const pmdp = new PmdpService();
   const network = new NetworkModel();
   try {
     await pmdp.loadStops();
     network.setFromPmdp(pmdp);
   } catch (err) {
-    log(`ZASTÁVKY PMDP SELHALY: ${err.message}`, 'err');
+    log(`PMDP STOPS FAILED: ${err.message}`, 'err');
     bus.emit('feed:status', { id: 'stops', state: 'err', detail: err.message });
   }
   state.network = network;
   progress(26);
 
-  /* --- 2. 3D scéna --- */
-  log('STARTUJI 3D SCÉNU (MapLibre + deck.gl)…');
+  /* --- 2. 3D scene --- */
+  log('STARTING 3D SCENE (MapLibre + deck.gl)…');
   const map = new Map3DController(document.getElementById('map'));
   await map.init();
   map.setNetwork(network);
   progress(48);
 
-  /* --- 3. moduly --- */
+  /* --- 3. modules --- */
   const bikes = new PilsenBikeService();
   const webcams = new WebcamService();
   const overpass = new OverpassService();
@@ -103,7 +103,7 @@ async function boot() {
   progress(58);
 
   /* --- 4. HUD --- */
-  log('SKLÁDÁM TAKTICKÉ ROZHRANÍ…');
+  log('ASSEMBLING TACTICAL INTERFACE…');
   const hud = new HUDManager({ map });
   hud.mount();
   const tracker = new TargetTracker({ map, webcams, pmdp });
@@ -114,15 +114,15 @@ async function boot() {
   const board = new DepartureBoard({ pmdp });
   progress(70);
 
-  /* --- 5. propojení (dřív, než se rozjedou feedy) --- */
+  /* --- 5. wiring (before the feeds start running) --- */
   wireEvents({ map, pmdp, bikes, webcams, overpass, interpolator, hud, tracker, cctv, network, alarmEngine, alarmPanel, board, geo });
   alarmEngine.start();
 
-  /* --- 6. živé zdroje --- */
-  log('PŘIPOJUJI ŽIVÉ ZDROJE…');
+  /* --- 6. live sources --- */
+  log('CONNECTING LIVE SOURCES…');
   await Promise.all([
     pmdp.startLiveTraffic().catch((err) => {
-      log(`ŽIVÝ PROVOZ PMDP SELHAL: ${err.message}`, 'err');
+      log(`PMDP LIVE TRAFFIC FAILED: ${err.message}`, 'err');
       bus.emit('feed:status', { id: 'transit', state: 'err', detail: err.message });
     }),
     bikes.start(),
@@ -130,16 +130,16 @@ async function boot() {
   ]);
   progress(88);
 
-  /* --- 7. geometrie linek na pozadí --- */
+  /* --- 7. line geometry in the background --- */
   if (CONFIG.api.pmdp.preloadLineGeometry && pmdp.lines.size) {
     loadGeometry(pmdp, network, map);
   }
 
-  /* --- 8. smyčka --- */
+  /* --- 8. loop --- */
   startLoop({ map, interpolator, hud, tracker });
 
   progress(100);
-  log('SYSTÉM PŘIPRAVEN — DISPEČINK ONLINE', 'ok');
+  log('SYSTEM READY — DISPATCH ONLINE', 'ok');
   if (bootEnter) bootEnter.hidden = false;
 
   if (new URLSearchParams(location.search).has('kiosk')) {
@@ -149,7 +149,7 @@ async function boot() {
   window.PILSEN = { state, map, pmdp, bikes, webcams, overpass, interpolator, network, bus, alarms: alarmEngine, geo };
 }
 
-/** Oficiální vedení linek se dotahuje postupně, ať se scéna otevře hned. */
+/** Official line routing is fetched gradually so the scene opens right away. */
 async function loadGeometry(pmdp, network, map) {
   const numbers = [...pmdp.lines.keys()];
   let done = 0;
@@ -162,31 +162,31 @@ async function loadGeometry(pmdp, network, map) {
         if (done % 6 === 0 || done === numbers.length) map.setNetwork(network);
       }
     } catch {
-      /* jedna linka navíc nebo míň scénu nezboří */
+      /* one line more or less won't bring the scene down */
     }
   }
   map.setNetwork(network);
-  bus.emit('feed:status', { id: 'routes', state: 'ok', count: done, detail: 'vedení linek PMDP' });
-  bus.emit('ui:toast', { text: `NAČTENO VEDENÍ ${done} LINEK PMDP`, level: 'ok' });
+  bus.emit('feed:status', { id: 'routes', state: 'ok', count: done, detail: 'PMDP line routing' });
+  bus.emit('ui:toast', { text: `LOADED ROUTING OF ${done} PMDP LINES`, level: 'ok' });
 }
 
-/* ============================= propojení ============================= */
+/* ============================= wiring ============================= */
 
 function wireEvents(ctx) {
   const { map, pmdp, bikes, overpass, interpolator, hud } = ctx;
 
-  /* --- vozidla --- */
+  /* --- vehicles --- */
   bus.on('vehicles:update', ({ vehicles, ts }) => {
     state.vehicles = new Map(vehicles.map((v) => [v.id, v]));
     interpolator.ingest(vehicles, ts);
-    // trasy spojů pro všechna vozidla — aby jela po trati, ne přes baráky
+    // trip paths for all vehicles — so they follow the track, not cut through buildings
     pmdp.prefetchPaths(vehicles, (vehicleId, path) => {
       const v = state.vehicles.get(vehicleId);
       interpolator.setPath(vehicleId, v?.connectionId ?? path.connectionId, path.geometry);
     });
   });
 
-  /* --- kola --- */
+  /* --- bikes --- */
   bus.on('bikes:update', ({ stations, freeBikes, zones, fleet }) => {
     if (fleet) state.bikeFleet = fleet;
     state.bikeStations = new Map(stations.map((s) => [s.id, s]));
@@ -197,7 +197,7 @@ function wireEvents(ctx) {
     map.setZones(state.bikeZones);
   });
 
-  /* --- vlastní poloha --- */
+  /* --- own position --- */
   bus.on('geo:update', ({ position }) => {
     state.myPosition = position;
     map.setMyPosition(position);
@@ -211,20 +211,20 @@ function wireEvents(ctx) {
     if (state.myPosition) map.flyToPoint(state.myPosition.lon, state.myPosition.lat, 16.8);
   });
 
-  /* --- kamery --- */
+  /* --- cameras --- */
   bus.on('webcams:update', ({ cameras }) => {
     state.cameras = cameras;
     map.setCams(cameras);
   });
 
-  /* --- POI --- */
+  /* --- POIs --- */
   bus.on('poi:update', ({ pois }) => {
     state.pois = pois;
     map.setPois(pois);
   });
   bus.on('poi:request', () => overpass.load());
 
-  /* --- výběr cíle --- */
+  /* --- target selection --- */
   bus.on('target:select', ({ kind, id }) => {
     if (kind === 'vehicle') {
       const v = state.vehicles.get(id);
@@ -236,12 +236,12 @@ function wireEvents(ctx) {
   });
 
   /**
-   * Trasa sledovaného spoje: dotáhne se z PMDP a předá interpolátoru,
-   * aby vozidlo jelo po skutečné trase a ne po vzdušné čáře.
+   * Path of the tracked trip: fetched from PMDP and handed to the interpolator
+   * so the vehicle follows the actual route and not a straight line.
    */
   bus.on('vehicle:path-request', ({ vehicle }) => requestVehiclePath(pmdp, interpolator, vehicle));
 
-  /* --- odemknutí zvuku po prvním gestu --- */
+  /* --- unlock audio after the first gesture --- */
   const unlock = () => {
     audio.unlock();
     audio.startAmbient();
@@ -251,7 +251,7 @@ function wireEvents(ctx) {
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('keydown', unlock);
 
-  /* --- vstup do dispečinku --- */
+  /* --- entering the dispatch center --- */
   bootEnter?.addEventListener('click', () => {
     bootRoot.classList.add('done');
     setTimeout(() => {
@@ -260,18 +260,18 @@ function wireEvents(ctx) {
     audio.unlock();
     audio.boot();
     setTimeout(() => audio.startAmbient(), 600);
-    hud.toast('DISPEČINK PLZEŇ — ŽIVÁ DATA PMDP, PILSEN BIKE A KAMER', 'ok');
+    hud.toast('PILSEN DISPATCH — LIVE DATA FROM PMDP, PILSEN BIKE AND CAMERAS', 'ok');
     if (state.layers.poi) overpass.load();
   });
 
-  /* --- úklid při zavření karty --- */
+  /* --- cleanup when the tab closes --- */
   window.addEventListener('beforeunload', () => {
     pmdp.stop();
     bikes.stop();
   });
 }
 
-/** Dotažení trasy spoje (s ochranou proti opakovaným dotazům). */
+/** Fetching the trip path (with protection against repeated requests). */
 const pathRequests = new Set();
 async function requestVehiclePath(pmdp, interpolator, vehicle) {
   if (vehicle?.connectionId == null) return;
@@ -284,13 +284,13 @@ async function requestVehiclePath(pmdp, interpolator, vehicle) {
       interpolator.setPath(vehicle.id, vehicle.connectionId, path.geometry);
     }
   } catch {
-    /* trasa je bonus — bez ní se jede na syrových souřadnicích */
+    /* the path is a bonus — without it we run on raw coordinates */
   } finally {
     setTimeout(() => pathRequests.delete(key), 60000);
   }
 }
 
-/* ============================== smyčka =============================== */
+/* ============================== loop =============================== */
 
 function startLoop({ map, interpolator, hud, tracker }) {
   let last = performance.now();
@@ -321,14 +321,14 @@ function startLoop({ map, interpolator, hud, tracker }) {
   requestAnimationFrame(frame);
 }
 
-/* ============================== spuštění ============================= */
+/* ============================== launch ============================= */
 
 boot().catch((err) => {
   console.error(err);
-  log(`FATÁLNÍ CHYBA: ${err.message}`, 'err');
+  log(`FATAL ERROR: ${err.message}`, 'err');
   progress(100);
   if (bootEnter) {
     bootEnter.hidden = false;
-    bootEnter.textContent = '>> POKRAČOVAT PŘES CHYBU <<';
+    bootEnter.textContent = '>> CONTINUE DESPITE ERROR <<';
   }
 });

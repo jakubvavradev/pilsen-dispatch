@@ -1,8 +1,8 @@
 /**
- * DepartureBoard — celoobrazovková odjezdová tabule zastávky
- * ==========================================================
- * Režim pro velkou obrazovku: velké písmo, živé zpoždění, odpočet a rotace
- * informačních textů. Obnovuje se po 20 s, zavírá se Esc nebo tlačítkem.
+ * DepartureBoard — fullscreen departure board for a stop
+ * ======================================================
+ * Mode for a big screen: large type, live delay, countdown and rotation
+ * of info texts. Refreshes every 20 s, closes with Esc or the button.
  */
 
 import bus from '../core/EventBus.js';
@@ -40,18 +40,18 @@ export class DepartureBoard {
       <div class="db-head">
         <div class="db-name">${escapeHtml(stop.name)}</div>
         <div class="db-meta">
-          <span>${stop.barrierFree ? '♿ bezbariérová' : 'bez bezbariérového přístupu'}</span>
-          <span>· linky ${escapeHtml(stop.lineNames.join(' · '))}</span>
+          <span>${stop.barrierFree ? '♿ step-free' : 'no step-free access'}</span>
+          <span>· lines ${escapeHtml(stop.lineNames.join(' · '))}</span>
         </div>
         <div class="db-clock" id="db-clock">--:--:--</div>
-        <button class="btn db-close" id="db-close">ZAVŘÍT ✕</button>
+        <button class="btn db-close" id="db-close">CLOSE ✕</button>
       </div>
       <div class="db-info" id="db-info" hidden></div>
       <div class="db-rows" id="db-rows">
-        <div class="db-loading blink">NAČÍTÁM ODJEZDY…</div>
+        <div class="db-loading blink">LOADING DEPARTURES…</div>
       </div>
       <div class="db-foot">
-        <span>PILSEN TACTICAL DISPATCH · živá data PMDP</span>
+        <span>PILSEN TACTICAL DISPATCH · live data PMDP</span>
         <span id="db-age">—</span>
       </div>`;
 
@@ -78,7 +78,7 @@ export class DepartureBoard {
   tickClock() {
     const el = this.root.querySelector('#db-clock');
     if (el) el.textContent = hhmmss(Date.now());
-    // odpočty se přepočítávají každou sekundu, i když data zůstávají
+    // countdowns are recalculated every second, even when the data stays the same
     this.root.querySelectorAll('[data-at]').forEach((node) => {
       const mins = Math.round((Number(node.dataset.at) - Date.now()) / 60000);
       node.textContent = mins <= 0 ? '<1' : String(mins);
@@ -97,7 +97,7 @@ export class DepartureBoard {
         .map((t) => `<div class="db-info-row">⚠ ${escapeHtml([t.title, t.text].filter(Boolean).join(' — '))}</div>`)
         .join('');
     } catch {
-      /* infotexty jsou bonus */
+      /* info texts are a bonus */
     }
   }
 
@@ -110,12 +110,12 @@ export class DepartureBoard {
       if (!this.stop) return;
       host.innerHTML = deps.length
         ? deps.map((d) => this.rowHtml(d)).join('')
-        : '<div class="db-loading">ŽÁDNÉ DALŠÍ ODJEZDY</div>';
+        : '<div class="db-loading">NO MORE DEPARTURES</div>';
       const age = this.root.querySelector('#db-age');
-      if (age) age.textContent = `aktualizováno ${hhmm(Date.now())}`;
+      if (age) age.textContent = `updated ${hhmm(Date.now())}`;
       this.tickClock();
     } catch (err) {
-      host.innerHTML = `<div class="db-loading" style="color:var(--red)">TABULE NEDOSTUPNÁ — ${escapeHtml(err.message)}</div>`;
+      host.innerHTML = `<div class="db-loading" style="color:var(--red)">BOARD UNAVAILABLE — ${escapeHtml(err.message)}</div>`;
     }
   }
 
@@ -135,8 +135,8 @@ export class DepartureBoard {
         </div>
         <div class="db-eta"><span data-at="${at}">–</span><small>min</small></div>
         <div class="db-flags">
-          ${d.barrierFree === false ? '<span title="vysokopodlažní">▲</span>' : '<span class="ok" title="nízkopodlažní">♿</span>'}
-          ${d.nightLine ? '<span title="noční linka">☾</span>' : ''}
+          ${d.barrierFree === false ? '<span title="high-floor">▲</span>' : '<span class="ok" title="low-floor">♿</span>'}
+          ${d.nightLine ? '<span title="night line">☾</span>' : ''}
         </div>
       </div>`;
   }

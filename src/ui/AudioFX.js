@@ -1,7 +1,7 @@
 /**
- * AudioFX — zvuková kulisa dispečinku.
- * Vše se syntetizuje přes WebAudio, žádné externí soubory.
- * Zvuk se povoluje až po prvním gestu uživatele (politika prohlížečů).
+ * AudioFX — audio backdrop for the dispatch center.
+ * Everything is synthesized via WebAudio, no external files.
+ * Sound is enabled only after the first user gesture (browser policy).
  */
 
 import CONFIG from '../config.js';
@@ -31,7 +31,7 @@ export class AudioFX {
     else if (this.ctx) this.startAmbient();
   }
 
-  /** Krátký tón. */
+  /** Short tone. */
   beep({ freq = 880, dur = 0.06, type = 'square', gain = 0.5, slide = 0 } = {}) {
     if (!this.ctx || !this.enabled) return;
     const t = this.ctx.currentTime;
@@ -72,7 +72,7 @@ export class AudioFX {
     );
   }
 
-  /** Tichý „server room“ šum na pozadí. */
+  /** Quiet "server room" background noise. */
   startAmbient() {
     if (!this.ctx || this.ambient || !this.enabled) return;
     const buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
@@ -101,7 +101,7 @@ export class AudioFX {
     try {
       this.ambient.src.stop();
     } catch {
-      /* už mohl skončit */
+      /* may have already ended */
     }
     this.ambient = null;
   }

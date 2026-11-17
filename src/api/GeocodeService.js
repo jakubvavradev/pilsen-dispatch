@@ -1,9 +1,9 @@
 /**
- * GeocodeService — našeptávač míst
- * ================================
- * Nejdřív hledá lokálně (zastávky, stojany, načtená POI) — to je okamžité
- * a pro dispečink nejrelevantnější. Teprve když lokální index nestačí,
- * doptá se Nominatimu (omezeno bboxem Plzně, s debounce a keší).
+ * GeocodeService — place autocomplete
+ * ===================================
+ * Searches locally first (stops, racks, loaded POIs) — that is instant
+ * and the most relevant for dispatch. Only when the local index is not enough,
+ * it queries Nominatim (limited to the Pilsen bbox, with debounce and cache).
  */
 
 import CONFIG from '../config.js';
@@ -19,14 +19,14 @@ const normName = (s) =>
 
 export class GeocodeService {
   /**
-   * @param {() => object} getContext  vrací { network, bikes, pois }
+   * @param {() => object} getContext  returns { network, bikes, pois }
    */
   constructor(getContext) {
     this.getContext = getContext;
     this.inflight = null;
   }
 
-  /** Lokální fulltext přes zastávky / stojany / POI. */
+  /** Local full-text search over stops / racks / POIs. */
   local(query, limit = 8) {
     const q = normName(query);
     if (q.length < 2) return [];
@@ -39,10 +39,10 @@ export class GeocodeService {
     };
 
     for (const s of network?.stops ?? []) {
-      if (normName(s.name).includes(q)) push(s.name, s.lon, s.lat, 'stop', 'zastávka', s.id);
+      if (normName(s.name).includes(q)) push(s.name, s.lon, s.lat, 'stop', 'stop', s.id);
     }
     for (const b of bikes ?? []) {
-      if (normName(b.name).includes(q)) push(b.name, b.lon, b.lat, 'bike', `${b.bikes} kol`, b.id);
+      if (normName(b.name).includes(q)) push(b.name, b.lon, b.lat, 'bike', `${b.bikes} bikes`, b.id);
     }
     for (const p of pois ?? []) {
       if (normName(p.name).includes(q)) push(p.name, p.lon, p.lat, 'poi', p.tags?.kind ?? 'POI', p.id);
@@ -59,9 +59,9 @@ export class GeocodeService {
       .slice(0, limit);
   }
 
-  /** Nominatim — adresy a vše ostatní. */
+  /** Nominatim — addresses and everything else. */
   async remote(query, limit = 6) {
-    // otevreno ze souboru a bez vlastniho Nominatimu -> jen lokalni hledani
+    // opened from a file and without our own Nominatim -> local search only
     if (!CONFIG.api.geocode.available || !CONFIG.api.geocode.endpoint) return [];
     const q = query.trim();
     if (q.length < 3) return [];
@@ -103,7 +103,7 @@ export class GeocodeService {
     }
   }
 
-  /** Kombinovaný výsledek pro našeptávač. */
+  /** Combined result for the autocomplete. */
   async suggest(query, limit = 8) {
     const local = this.local(query, limit);
     if (local.length >= limit) return local;
@@ -111,7 +111,7 @@ export class GeocodeService {
     return [...local, ...remote];
   }
 
-  /** Zpětné geokódování pro kliknutí do mapy — vezme nejbližší známý bod. */
+  /** Reverse geocoding for map clicks — takes the nearest known point. */
   reverseLocal(lon, lat) {
     const { network, bikes, pois } = this.getContext();
     let best = null;
@@ -124,7 +124,7 @@ export class GeocodeService {
     for (const p of (pois ?? []).slice(0, 4000)) consider(p.name, p.lon, p.lat, 'poi');
     if (best && best.d < 90) return { name: best.name, lon, lat, kind: best.kind };
     return {
-      name: `Bod ${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+      name: `Point ${lat.toFixed(5)}, ${lon.toFixed(5)}`,
       lon,
       lat,
       kind: 'pin',

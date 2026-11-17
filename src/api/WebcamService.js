@@ -1,19 +1,19 @@
 /**
- * WebcamService — reálné městské webkamery Plzně
+ * WebcamService — real city webcams of Pilsen
  * ==============================================
  *
- * Katalog vychází ze stránky https://plzen.eu/o-meste/multimedia/webkamery/
- * a z jednotlivých přehrávačů na https://webkamery.plzen.eu/kameraN.html.
- * Každá kamera je **živý HLS stream** (nikoli snímek):
+ * The catalog is based on the page https://plzen.eu/o-meste/multimedia/webkamery/
+ * and on the individual players at https://webkamery.plzen.eu/kameraN.html.
+ * Each camera is a **live HLS stream** (not a still image):
  *
  *   https://cdn.streaming.cesnet.cz/plzen/plzenN.stream/playlist.m3u8
  *   https://wowza2.plzen.eu/live/<jmeno>.stream/playlist.m3u8
  *
- * Oba servery posílají `Access-Control-Allow-Origin: *`, takže stream jde
- * přehrát přímo v prohlížeči přes hls.js bez proxy.
+ * Both servers send `Access-Control-Allow-Origin: *`, so the stream can be
+ * played directly in the browser via hls.js without a proxy.
  *
- * Souřadnice jsou umístění kamerového bodu (přesnost na desítky metrů) —
- * provozovatel je nepublikuje, jsou doplněné podle názvu stanoviště.
+ * Coordinates are the location of the camera point (accurate to tens of meters) —
+ * the operator does not publish them, they were filled in based on the name of the site.
  */
 
 import CONFIG from '../config.js';
@@ -23,25 +23,25 @@ import { pad2 } from '../core/utils.js';
 const FEED_ID = 'webcams';
 
 /**
- * Ověřený seznam. `page` je stránka provozovatele (zdroj pravdy),
- * `stream` je HLS playlist vytažený z jejího přehrávače.
+ * Verified list. `page` is the operator's page (source of truth),
+ * `stream` is the HLS playlist extracted from its player.
  */
 export const PLZEN_WEBCAMS = [
   {
     id: 'cam-namesti-republiky',
     name: 'náměstí Republiky',
-    area: 'katedrála sv. Bartoloměje',
+    area: 'St. Bartholomew Cathedral',
     lon: 13.37759, lat: 49.74769, heading: 120,
-    tags: ['centrum', 'pěší zóna'],
+    tags: ['centre', 'pedestrian zone'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen1.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera1.html',
   },
   {
     id: 'cam-sady-petatricatniku',
     name: 'sady Pětatřicátníků',
-    area: 'přestupní uzel tramvají 1 · 2 · 4',
+    area: 'tram interchange 1 · 2 · 4',
     lon: 13.37452, lat: 49.74691, heading: 190,
-    tags: ['uzel MHD', 'tram'],
+    tags: ['transit hub', 'tram'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen2.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera2.html',
   },
@@ -50,16 +50,16 @@ export const PLZEN_WEBCAMS = [
     name: 'Mlýnská strouha',
     area: 'Pražská × Anglické nábřeží',
     lon: 13.38105, lat: 49.74755, heading: 300,
-    tags: ['centrum'],
+    tags: ['centre'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen3.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera3.html',
   },
   {
     id: 'cam-rokycanska',
     name: 'Rokycanská třída',
-    area: 'příjezd od D5 / Doubravka',
+    area: 'approach from D5 / Doubravka',
     lon: 13.41892, lat: 49.75302, heading: 250,
-    tags: ['příjezd', 'IAD'],
+    tags: ['approach', 'traffic'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen4.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera4.html',
   },
@@ -68,25 +68,25 @@ export const PLZEN_WEBCAMS = [
     name: 'náměstí Milady Horákové',
     area: 'Slovany',
     lon: 13.39310, lat: 49.73690, heading: 20,
-    tags: ['křižovatka', 'Slovany'],
+    tags: ['junction', 'Slovany'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen5.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera5.html',
   },
   {
     id: 'cam-makro-folmavska',
     name: 'Okružní křižovatka u Makra',
-    area: 'výhled Folmavská',
+    area: 'view Folmavská',
     lon: 13.33580, lat: 49.73040, heading: 210,
-    tags: ['okružní', 'IAD'],
+    tags: ['roundabout', 'traffic'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen6.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera8.html',
   },
   {
     id: 'cam-makro-regensburska',
     name: 'Okružní křižovatka u Makra',
-    area: 'výhled Regensburská, Domažlická',
+    area: 'view Regensburská, Domažlická',
     lon: 13.33500, lat: 49.73000, heading: 320,
-    tags: ['okružní', 'IAD'],
+    tags: ['roundabout', 'traffic'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen7.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera12.html',
   },
@@ -95,7 +95,7 @@ export const PLZEN_WEBCAMS = [
     name: 'Městský obvod Plzeň 2',
     area: 'Slovany',
     lon: 13.39000, lat: 49.73750, heading: 150,
-    tags: ['obvod'],
+    tags: ['district'],
     stream: 'https://cdn.streaming.cesnet.cz/plzen/plzen8.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera13.html',
   },
@@ -104,14 +104,14 @@ export const PLZEN_WEBCAMS = [
     name: 'Koterovská náves',
     area: 'Koterov',
     lon: 13.40982, lat: 49.71915, heading: 80,
-    tags: ['náves'],
+    tags: ['village green'],
     stream: 'https://wowza2.plzen.eu/live/naves.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera9.html',
   },
   {
     id: 'cam-skoda-sport-park',
     name: 'Škoda sport park',
-    area: 'kluziště',
+    area: 'ice rink',
     lon: 13.38230, lat: 49.75050, heading: 200,
     tags: ['sport'],
     stream: 'https://wowza2.plzen.eu/live/kluziste.stream/playlist.m3u8',
@@ -120,7 +120,7 @@ export const PLZEN_WEBCAMS = [
   {
     id: 'cam-skoda-sport-park-2',
     name: 'Škoda sport park II',
-    area: 'areál',
+    area: 'grounds',
     lon: 13.38300, lat: 49.75110, heading: 40,
     tags: ['sport'],
     stream: 'https://wowza2.plzen.eu/live_t/skoda_sport.stream_h264/playlist.m3u8',
@@ -129,9 +129,9 @@ export const PLZEN_WEBCAMS = [
   {
     id: 'cam-skodaland',
     name: 'Škodaland',
-    area: 'rekreační areál Bory',
+    area: 'Bory recreation area',
     lon: 13.35630, lat: 49.72040, heading: 300,
-    tags: ['rekreace'],
+    tags: ['recreation'],
     stream: 'https://wowza2.plzen.eu/live/skodaland.stream/playlist.m3u8',
     page: 'https://webkamery.plzen.eu/kamera7.html',
   },
@@ -152,13 +152,13 @@ export class WebcamService {
         const json = await res.json();
         if (Array.isArray(json) && json.length) catalog = json;
       } catch {
-        /* zůstane vestavěný katalog */
+        /* the built-in catalog remains */
       }
     }
 
     this.cameras = catalog.map((c) => ({ ...c, position: [c.lon, c.lat], status: 'unknown' }));
     bus.emit('webcams:update', { cameras: this.cameras });
-    bus.emit('boot:log', { text: `KAMERY: ${this.cameras.length} živých streamů plzen.eu`, level: 'ok' });
+    bus.emit('boot:log', { text: `CAMERAS: ${this.cameras.length} live streams plzen.eu`, level: 'ok' });
     bus.emit('feed:status', {
       id: FEED_ID,
       state: 'ok',
@@ -166,7 +166,7 @@ export class WebcamService {
       detail: 'webkamery.plzen.eu (HLS)',
     });
 
-    // dostupnost playlistů se ověřuje na pozadí, ať boot nečeká
+    // playlist availability is checked in the background so boot doesn't wait
     this.probeAll();
   }
 
@@ -174,7 +174,7 @@ export class WebcamService {
     return this.cameras.find((c) => c.id === id);
   }
 
-  /** Ověří, že playlist odpovídá — čistě informativní pro HUD. */
+  /** Verifies that the playlist responds — purely informational for the HUD. */
   async probeAll() {
     let live = 0;
     await Promise.all(
@@ -194,11 +194,11 @@ export class WebcamService {
       id: FEED_ID,
       state: live ? 'ok' : 'err',
       count: this.cameras.length,
-      detail: `${live}/${this.cameras.length} živých`,
+      detail: `${live}/${this.cameras.length} live`,
     });
   }
 
-  /** hls.js se natahuje líně — je to ~400 kB, které dispečink nepotřebuje, dokud neotevřeš kameru. */
+  /** hls.js is loaded lazily — it's ~400 kB that the dispatch center doesn't need until you open a camera. */
   async loadHls() {
     if (!this.Hls) {
       const mod = await import('hls.js');
@@ -208,8 +208,8 @@ export class WebcamService {
   }
 
   /**
-   * Připojí živý stream do kontejneru. Vrací ovladač se `stop()`.
-   * V Safari se použije nativní HLS, jinde hls.js.
+   * Attaches the live stream to a container. Returns a handle with `stop()`.
+   * Safari uses native HLS, other browsers use hls.js.
    */
   async attach(cam, mount, { onState } = {}) {
     mount.innerHTML = '';
@@ -226,8 +226,8 @@ export class WebcamService {
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = cam.stream;
       video.addEventListener('loadeddata', () => report('playing'));
-      video.addEventListener('error', () => report('error', 'nativní HLS selhalo'));
-      video.play().catch(() => report('error', 'přehrávání zablokováno'));
+      video.addEventListener('error', () => report('error', 'native HLS failed'));
+      video.play().catch(() => report('error', 'playback blocked'));
       return {
         kind: 'native',
         video,
@@ -241,7 +241,7 @@ export class WebcamService {
 
     const Hls = await this.loadHls();
     if (!Hls.isSupported()) {
-      report('error', 'prohlížeč neumí HLS');
+      report('error', 'browser does not support HLS');
       return { kind: 'unsupported', stop() {} };
     }
 
@@ -256,18 +256,18 @@ export class WebcamService {
     hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       report('playing');
-      video.play().catch(() => report('error', 'přehrávání zablokováno'));
+      video.play().catch(() => report('error', 'playback blocked'));
     });
     hls.on(Hls.Events.ERROR, (_e, data) => {
       if (!data.fatal) return;
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        report('error', 'síť — obnovuji');
+        report('error', 'network — recovering');
         hls.startLoad();
       } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-        report('error', 'dekodér — obnovuji');
+        report('error', 'decoder — recovering');
         hls.recoverMediaError();
       } else {
-        report('error', data.details ?? 'fatální chyba');
+        report('error', data.details ?? 'fatal error');
         hls.destroy();
       }
     });
@@ -280,14 +280,14 @@ export class WebcamService {
         try {
           hls.destroy();
         } catch {
-          /* už mohl být zničený */
+          /* it may already have been destroyed */
         }
       },
     };
   }
 }
 
-/** OSD timecode ve stylu CCTV. */
+/** CCTV-style OSD timecode. */
 export function timecode(d = new Date()) {
   return (
     `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +

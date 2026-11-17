@@ -1,7 +1,7 @@
 /**
- * Minimalistická událostní sběrnice. Moduly se navzájem neznají — mluví přes ni.
+ * Minimalist event bus. Modules don't know about each other — they talk through it.
  *
- * Kanály používané v aplikaci:
+ * Channels used in the application:
  *   boot:log            { text, level }
  *   feed:status         { id, state, detail, count, latencyMs }
  *   vehicles:update     { vehicles, source, ts }

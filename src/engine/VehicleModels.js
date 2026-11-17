@@ -1,20 +1,20 @@
 /**
- * VehicleModels — procedurální 3D modely vozidel
- * ==============================================
+ * VehicleModels — procedural 3D vehicle models
+ * ============================================
  *
- * Místo obecné šipky staví každý druh dopravy z několika extrudovaných dílů:
- * spodek (rám), skříň, pás oken, střecha a doplňky (sběrač u tramvaje,
- * tyče u trolejbusu, klimatizace u autobusu). Vozidlo tak z výšky i z náklonu
- * vypadá jako tramvaj / trolejbus / autobus, ne jako trojúhelník.
+ * Instead of a generic arrow, each mode of transport is built from several extruded parts:
+ * underframe, body shell, window band, roof and accessories (pantograph on the tram,
+ * poles on the trolleybus, air conditioning on the bus). From above and from a tilt,
+ * the vehicle thus looks like a tram / trolleybus / bus, not a triangle.
  *
- * Model je popsaný v METRECH v místní soustavě vozidla:
- *     +x = dopředu,  +y = doleva,  z = výška nad kolejí / vozovkou
+ * The model is described in METRES in the vehicle's local frame:
+ *     +x = forward,  +y = left,  z = height above the track / road
  *
- * Díly se pak převedou do lon/lat rotací podle kurzu. deck.gl SolidPolygonLayer
- * bere `z` vrcholu jako základnu extruze a `getElevation` jako výšku dílu,
- * takže se kvádry dají skládat na sebe.
+ * The parts are then converted to lon/lat by rotating according to the heading. deck.gl SolidPolygonLayer
+ * takes the vertex `z` as the extrusion base and `getElevation` as the part height,
+ * so the boxes can be stacked on top of each other.
  *
- * Rozměry vycházejí ze skutečných vozů plzeňského dopravního podniku
+ * Dimensions are based on real vehicles of the Pilsen transit operator
  * (Škoda ForCity 40T, Škoda 27Tr, SOR NB 12).
  */
 
@@ -22,7 +22,7 @@ import { clamp } from '../core/utils.js';
 
 const DEG = Math.PI / 180;
 
-/* ------------------------------ paleta -------------------------------- */
+/* ------------------------------ palette -------------------------------- */
 
 const shade = (c, f) => [
   Math.round(c[0] * f),
@@ -30,7 +30,7 @@ const shade = (c, f) => [
   Math.round(c[2] * f),
 ];
 
-/** Odstíny dílů odvozené z barvy linky. */
+/** Part tones derived from the line colour. */
 export function toneColor(tone, base, alpha = 255) {
   switch (tone) {
     case 'dark':
@@ -49,15 +49,15 @@ export function toneColor(tone, base, alpha = 255) {
   }
 }
 
-/* ------------------------------ tvary --------------------------------- */
+/* ------------------------------ shapes --------------------------------- */
 
 /**
- * Půdorys skříně: obdélník se zkosenými rohy (čelo / záď).
- * @param {number} xBack  zadní hrana (m)
- * @param {number} xFront přední hrana (m)
- * @param {number} hw     poloviční šířka (m)
- * @param {number} taperF zúžení čela 0–1
- * @param {number} taperB zúžení zádě 0–1
+ * Body shell footprint: a rectangle with chamfered corners (front / rear).
+ * @param {number} xBack  rear edge (m)
+ * @param {number} xFront front edge (m)
+ * @param {number} hw     half width (m)
+ * @param {number} taperF front taper 0–1
+ * @param {number} taperB rear taper 0–1
  */
 function shell(xBack, xFront, hw, taperF = 0, taperB = 0) {
   const len = xFront - xBack;
@@ -78,7 +78,7 @@ function shell(xBack, xFront, hw, taperF = 0, taperB = 0) {
   ];
 }
 
-/** Prostý obdélník (střešní boxy, sběrač…). */
+/** Plain rectangle (roof boxes, pantograph…). */
 function slab(xBack, xFront, hw, yOffset = 0) {
   return [
     [xFront, yOffset + hw],
@@ -89,40 +89,40 @@ function slab(xBack, xFront, hw, yOffset = 0) {
   ];
 }
 
-/* ---------------------------- blueprinty ------------------------------ */
+/* ---------------------------- blueprints ------------------------------ */
 /*
  * part: { pts, z0, h, tone, lod }
- *   lod 0 = kreslí se vždy, 1 = od střední úrovně detailu, 2 = jen zblízka
- * pole: [[x,y,z], …] — tyče a sběrače jako 3D linie
+ *   lod 0 = always drawn, 1 = from medium level of detail, 2 = close-up only
+ * poles: [[x,y,z], …] — poles and pantographs as 3D lines
  */
 
 function tramBlueprint() {
-  const HW = 1.23; // 2,46 m široký vůz
-  const F = 15.5; // délka 31 m
+  const HW = 1.23; // 2.46 m wide vehicle
+  const F = 15.5; // length 31 m
   return {
     id: 'tram',
     length: F * 2,
     height: 3.6,
     parts: [
-      // rám / podvozek
+      // frame / bogie
       { pts: shell(-F, F, HW * 0.9), z0: 0, h: 0.62, tone: 'dark', lod: 0 },
-      // skříň: přední článek, měchový kloub, zadní článek
+      // body shell: front section, bellows joint, rear section
       { pts: shell(3.4, F, HW, 0.34, 0), z0: 0.58, h: 2.5, tone: 'body', lod: 0 },
       { pts: shell(-3.4, 3.4, HW * 0.78), z0: 0.58, h: 2.42, tone: 'dark', lod: 0 },
       { pts: shell(-F, -3.4, HW, 0, 0.34), z0: 0.58, h: 2.5, tone: 'body', lod: 0 },
-      // pás oken — o kousek širší, aby byl z boku vidět jako proužek
+      // window band — slightly wider so it shows as a stripe from the side
       { pts: shell(4.1, F - 0.7, HW * 1.05, 0.3, 0), z0: 1.62, h: 0.95, tone: 'glass', lod: 1 },
       { pts: shell(-F + 0.7, -4.1, HW * 1.05, 0, 0.3), z0: 1.62, h: 0.95, tone: 'glass', lod: 1 },
-      // střecha
+      // roof
       { pts: shell(-F + 0.5, F - 0.5, HW * 0.85), z0: 3.06, h: 0.26, tone: 'roof', lod: 1 },
-      // klimatizace na střeše
+      // roof air conditioning
       { pts: slab(6.0, 11.5, HW * 0.5), z0: 3.3, h: 0.3, tone: 'dark', lod: 2 },
       { pts: slab(-11.5, -6.0, HW * 0.5), z0: 3.3, h: 0.3, tone: 'dark', lod: 2 },
-      // čelní světla
+      // headlights
       { pts: slab(F - 0.5, F - 0.1, 0.32, 0.72), z0: 0.85, h: 0.32, tone: 'lamp', lod: 2 },
       { pts: slab(F - 0.5, F - 0.1, 0.32, -0.72), z0: 0.85, h: 0.32, tone: 'lamp', lod: 2 },
     ],
-    // pantograf: rameno nahoru dozadu + vodorovná lyžina
+    // pantograph: arm going up and back + horizontal collector strip
     poles: [
       [
         [1.6, 0, 3.32],
@@ -138,8 +138,8 @@ function tramBlueprint() {
 }
 
 function trolleybusBlueprint() {
-  const HW = 1.28; // 2,55 m
-  const F = 6.1; // 12,2 m
+  const HW = 1.28; // 2.55 m
+  const F = 6.1; // 12.2 m
   return {
     id: 'trolleybus',
     length: F * 2,
@@ -149,12 +149,12 @@ function trolleybusBlueprint() {
       { pts: shell(-F, F, HW, 0.16, 0.1), z0: 0.48, h: 2.45, tone: 'body', lod: 0 },
       { pts: shell(-F + 0.5, F - 0.4, HW * 1.05, 0.22, 0.14), z0: 1.5, h: 0.92, tone: 'glass', lod: 1 },
       { pts: shell(-F + 0.4, F - 0.4, HW * 0.86), z0: 2.9, h: 0.24, tone: 'roof', lod: 1 },
-      // skříň trakční výzbroje na střeše
+      // traction equipment housing on the roof
       { pts: slab(0.4, 4.4, HW * 0.55), z0: 3.1, h: 0.34, tone: 'dark', lod: 1 },
       { pts: slab(F - 0.45, F - 0.08, 0.3, 0.78), z0: 0.8, h: 0.3, tone: 'lamp', lod: 2 },
       { pts: slab(F - 0.45, F - 0.08, 0.3, -0.78), z0: 0.8, h: 0.3, tone: 'lamp', lod: 2 },
     ],
-    // dvě sběrací tyče dozadu nahoru — poznávací znamení trolejbusu
+    // two collector poles going back and up — the trolleybus's telltale feature
     poles: [
       [
         [-2.6, 0.5, 3.35],
@@ -179,7 +179,7 @@ function busBlueprint(len = 6.1, hw = 1.28) {
       { pts: shell(-len, len, hw, 0.14, 0.08), z0: 0.46, h: 2.4, tone: 'body', lod: 0 },
       { pts: shell(-len + 0.5, len - 0.35, hw * 1.05, 0.2, 0.12), z0: 1.46, h: 0.9, tone: 'glass', lod: 1 },
       { pts: shell(-len + 0.4, len - 0.4, hw * 0.86), z0: 2.84, h: 0.22, tone: 'roof', lod: 1 },
-      // klimatizace
+      // air conditioning
       { pts: slab(-len + 1.2, -len + 4.0, hw * 0.5), z0: 3.04, h: 0.26, tone: 'dark', lod: 2 },
       { pts: slab(len - 0.42, len - 0.06, 0.28, 0.76), z0: 0.78, h: 0.3, tone: 'lamp', lod: 2 },
       { pts: slab(len - 0.42, len - 0.06, 0.28, -0.76), z0: 0.78, h: 0.3, tone: 'lamp', lod: 2 },
@@ -189,8 +189,8 @@ function busBlueprint(len = 6.1, hw = 1.28) {
 }
 
 function railBlueprint() {
-  const HW = 1.45; // 2,9 m
-  const CAR = 11.6; // půldélka vozu (23,2 m)
+  const HW = 1.45; // 2.9 m
+  const CAR = 11.6; // half car length (23.2 m)
   const PITCH = 24.4;
   const parts = [];
   for (let i = -1; i <= 1; i++) {
@@ -241,23 +241,23 @@ export const BLUEPRINTS = {
   rail: railBlueprint(),
 };
 
-/* --------------------------- převod do mapy ---------------------------- */
+/* --------------------------- conversion to map ---------------------------- */
 
 /**
- * Přepočte díly všech vozidel do lon/lat.
+ * Converts the parts of all vehicles to lon/lat.
  *
- * @param {Array} vehicles   vozidla se souřadnicemi a kurzem
+ * @param {Array} vehicles   vehicles with coordinates and heading
  * @param {object} opts      { zoom, colorFor, selectedId, exaggeration }
  * @returns {{ parts: Array, poles: Array, sizeFor: Function }}
  */
 export function buildVehicleGeometry(vehicles, opts) {
   const { zoom, colorFor, selectedId } = opts;
 
-  // Skutečný vůz má při zoomu 14 na obrazovce pár pixelů, takže model
-  // z dálky nadsazujeme. Od zoomu ~15,4 výš je měřítko 1:1 — zblízka má
-  // tramvaj skutečných 31 m a trolejbus 12 m.
+  // At zoom 14 a real vehicle is only a few pixels on screen, so the model
+  // is exaggerated from a distance. From zoom ~15.4 up the scale is 1:1 — up close
+  // the tram is a real 31 m and the trolleybus 12 m.
   const scale = clamp(Math.pow(2, 15.4 - zoom), 1, 9);
-  // úroveň detailu: zblízka všechno, z dálky jen skříň
+  // level of detail: everything up close, only the body from a distance
   const lod = zoom >= 14.6 ? 2 : zoom >= 12.8 ? 1 : 0;
 
   const parts = [];
@@ -275,7 +275,7 @@ export function buildVehicleGeometry(vehicles, opts) {
     const mLat = 111320;
     const mLon = 111320 * Math.cos(v.lat * DEG) || 1;
 
-    // místní metry → lon/lat (rovinná aproximace, na úrovni města přesná dost)
+    // local metres → lon/lat (planar approximation, accurate enough at city scale)
     const toLngLat = (x, y, z) => {
       const X = x * scale;
       const Y = y * scale;
@@ -319,12 +319,12 @@ export function buildVehicleGeometry(vehicles, opts) {
   return { parts, poles, scale, lod };
 }
 
-/** Výška modelu v metrech na mapě (pro umístění popisku nad vozidlo). */
+/** Model height in metres on the map (for placing the label above the vehicle). */
 export function modelHeight(mode, scale) {
   return (BLUEPRINTS[mode] ?? BLUEPRINTS.bus).height * scale;
 }
 
-/** Délka modelu v metrech na mapě (pro poloměr glow a výběrový kroužek). */
+/** Model length in metres on the map (for the glow radius and selection ring). */
 export function modelLength(mode, scale) {
   return (BLUEPRINTS[mode] ?? BLUEPRINTS.bus).length * scale;
 }

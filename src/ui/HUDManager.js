@@ -1,8 +1,8 @@
 /**
- * HUDManager — taktické rozhraní dispečinku
- * =========================================
- * Horní stavová lišta, levý panel vrstev a feedů, spodní ticker mimořádností,
- * toasty, radarový sweep na FX canvasu a klávesové zkratky.
+ * HUDManager — tactical dispatch interface
+ * ========================================
+ * Top status bar, left layers and feeds panel, bottom incident ticker,
+ * toasts, radar sweep on the FX canvas and keyboard shortcuts.
  */
 
 import CONFIG from '../config.js';
@@ -12,10 +12,10 @@ import audio from './AudioFX.js';
 import { el, escapeHtml, hhmmss, humanDuration } from '../core/utils.js';
 
 const FEED_LABELS = {
-  transit: 'PMDP · ŽIVÝ PROVOZ',
-  stops: 'PMDP · ZASTÁVKY',
+  transit: 'PMDP · LIVE TRAFFIC',
+  stops: 'PMDP · STOPS',
   bikes: 'PILSEN BIKE · GBFS',
-  webcams: 'WEBKAMERY PLZEN.EU',
+  webcams: 'WEBCAMS PLZEN.EU',
   poi: 'OSM / OVERPASS',
 };
 
@@ -50,29 +50,29 @@ export class HUDManager {
         <small>${CONFIG.city.codename} // 3D TACTICAL</small>
       </div>
       <div class="tb-sep"></div>
-      <div class="tb-stat keep" title="vozidla ve scéně"><b id="tb-veh">0</b><span>UNITS</span></div>
-      <div class="tb-stat" title="tramvaje"><b id="tb-tram">0</b><span>TRAM</span></div>
-      <div class="tb-stat" title="trolejbusy"><b id="tb-trol">0</b><span>TROLEJ</span></div>
-      <div class="tb-stat" title="autobusy"><b id="tb-bus">0</b><span>BUS</span></div>
+      <div class="tb-stat keep" title="vehicles in scene"><b id="tb-veh">0</b><span>UNITS</span></div>
+      <div class="tb-stat" title="trams"><b id="tb-tram">0</b><span>TRAM</span></div>
+      <div class="tb-stat" title="trolleybuses"><b id="tb-trol">0</b><span>TROLEJ</span></div>
+      <div class="tb-stat" title="buses"><b id="tb-bus">0</b><span>BUS</span></div>
       <div class="tb-sep"></div>
-      <div class="tb-stat" title="průměrné zpoždění"><b id="tb-delay">0:00</b><span>Ø DELAY</span></div>
-      <div class="tb-stat" title="dostupná elektrokola Pilsen Bike"><b id="tb-bikes">0</b><span>E-BIKES</span></div>
-      <div class="tb-stat" title="průměrný zbývající dojezd flotily kol"><b id="tb-batt">—</b><span>Ø DOJEZD</span></div>
-      <div class="tb-stat" title="vozidla v multi-locku"><b id="tb-locks">0</b><span>LOCKS</span></div>
-      <div class="tb-stat" title="odhad kol právě v pohybu (GBFS výpůjčky nezveřejňuje)">
-        <b id="tb-riders">—</b><span>JEZDCŮ</span></div>
+      <div class="tb-stat" title="average delay"><b id="tb-delay">0:00</b><span>Ø DELAY</span></div>
+      <div class="tb-stat" title="available Pilsen Bike e-bikes"><b id="tb-bikes">0</b><span>E-BIKES</span></div>
+      <div class="tb-stat" title="average remaining range of the bike fleet"><b id="tb-batt">—</b><span>Ø RANGE</span></div>
+      <div class="tb-stat" title="vehicles in multi-lock"><b id="tb-locks">0</b><span>LOCKS</span></div>
+      <div class="tb-stat" title="estimate of bikes currently in motion (GBFS does not publish rentals)">
+        <b id="tb-riders">—</b><span>RIDERS</span></div>
       <div class="tb-spacer"></div>
-      <div class="tb-stat" title="snímková frekvence"><b id="tb-fps">60</b><span>FPS</span></div>
+      <div class="tb-stat" title="frame rate"><b id="tb-fps">60</b><span>FPS</span></div>
       <div class="tb-sep"></div>
       <div class="tb-clock-box">
         <div class="tb-clock" id="tb-clock">--:--:--</div>
         <div class="tb-date" id="tb-date">—</div>
       </div>
-      <div class="led ok" id="tb-led" title="stav systému"></div>
+      <div class="led ok" id="tb-led" title="system status"></div>
     `;
   }
 
-  /* --------------------------- levý panel ----------------------------- */
+  /* --------------------------- left panel ----------------------------- */
 
   buildLeftPanel() {
     const layerRows = state.layerDefs
@@ -88,30 +88,30 @@ export class HUDManager {
       .join('');
 
     this.left.innerHTML = `
-      <div class="panel-head">Vrstvy &amp; zdroje <span class="ph-id">LYR-01</span></div>
+      <div class="panel-head">Layers &amp; sources <span class="ph-id">LYR-01</span></div>
       <div class="panel-body">
         <div class="sec">
-          <div class="sec-title">Datové vrstvy</div>
+          <div class="sec-title">Data layers</div>
           ${layerRows}
         </div>
 
         <div class="sec">
-          <div class="sec-title">Stav feedů</div>
+          <div class="sec-title">Feed status</div>
           <div id="feed-list"></div>
           <div class="btn-row" style="margin-top:8px">
-            <button class="btn sm" id="btn-reload-poi">NAČÍST POI</button>
-            <button class="btn sm ghost" id="btn-clear-cache">VYČISTIT CACHE</button>
+            <button class="btn sm" id="btn-reload-poi">LOAD POI</button>
+            <button class="btn sm ghost" id="btn-clear-cache">CLEAR CACHE</button>
           </div>
         </div>
 
         <div class="sec">
-          <div class="sec-title">Pohled</div>
+          <div class="sec-title">View</div>
           <div class="field">
-            <label>NÁKLON <b id="lbl-pitch">${CONFIG.view.pitch}°</b></label>
+            <label>TILT <b id="lbl-pitch">${CONFIG.view.pitch}°</b></label>
             <input type="range" id="rng-pitch" min="0" max="78" value="${CONFIG.view.pitch}">
           </div>
           <div class="field">
-            <label>ROTACE <b id="lbl-bearing">${CONFIG.view.bearing}°</b></label>
+            <label>ROTATION <b id="lbl-bearing">${CONFIG.view.bearing}°</b></label>
             <input type="range" id="rng-bearing" min="-180" max="180" value="${CONFIG.view.bearing}">
           </div>
           <div class="btn-row">
@@ -122,14 +122,14 @@ export class HUDManager {
         </div>
 
         <div class="sec">
-          <div class="sec-title">Zkratky</div>
+          <div class="sec-title">Shortcuts</div>
           <div style="font-family:var(--font-mono);font-size:10px;color:var(--muted);line-height:1.75">
-            <div><b style="color:var(--neon)">F</b> sledovat cíl · <b style="color:var(--neon)">ESC</b> odemknout</div>
-            <div><b style="color:var(--neon)">P</b> plánovač · <b style="color:var(--neon)">H</b> heatmapa</div>
-            <div><b style="color:var(--neon)">1-5</b> druhy dopravy · <b style="color:var(--neon)">O</b> orbit</div>
-            <div><b style="color:var(--neon)">L/R</b> skrýt panely · <b style="color:var(--neon)">A</b> alarmy</div>
-            <div><b style="color:var(--neon)">B</b> tabule zastávky · <b style="color:var(--neon)">M</b> multi-lock</div>
-            <div><b style="color:var(--neon)">G</b> sledovat mou polohu</div>
+            <div><b style="color:var(--neon)">F</b> follow target · <b style="color:var(--neon)">ESC</b> unlock</div>
+            <div><b style="color:var(--neon)">P</b> planner · <b style="color:var(--neon)">H</b> heatmap</div>
+            <div><b style="color:var(--neon)">1-5</b> transport modes · <b style="color:var(--neon)">O</b> orbit</div>
+            <div><b style="color:var(--neon)">L/R</b> hide panels · <b style="color:var(--neon)">A</b> alarms</div>
+            <div><b style="color:var(--neon)">B</b> stop board · <b style="color:var(--neon)">M</b> multi-lock</div>
+            <div><b style="color:var(--neon)">G</b> track my location</div>
           </div>
         </div>
       </div>
@@ -197,22 +197,22 @@ export class HUDManager {
       Object.keys(localStorage)
         .filter((k) => k.startsWith('pilsen.'))
         .forEach((k) => localStorage.removeItem(k));
-      this.toast('CACHE VYČIŠTĚNA — RELOAD PRO NOVÁ DATA', 'warn');
+      this.toast('CACHE CLEARED — RELOAD FOR NEW DATA', 'warn');
       audio.alert();
     });
   }
 
-  /* ---------------------------- spodní lišta -------------------------- */
+  /* ---------------------------- bottom bar ---------------------------- */
 
   buildBottom() {
     this.bottom.innerHTML = `
       <span style="color:var(--red);letter-spacing:.2em" class="blink">● REC</span>
-      <span style="color:var(--muted)">MIMOŘÁDNOSTI</span>
+      <span style="color:var(--muted)">INCIDENTS</span>
       <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
-      <button class="btn sm" id="btn-geo" title="sledovat mou polohu">◉ POLOHA</button>
-      <button class="btn sm" id="btn-alarms">ALARMY <span id="btn-alarms-n"></span></button>
+      <button class="btn sm" id="btn-geo" title="track my location">◉ LOCATION</button>
+      <button class="btn sm" id="btn-alarms">ALARMS <span id="btn-alarms-n"></span></button>
       <button class="btn sm" id="btn-search" title="search places (/)">⌕ SEARCH</button>
-      <button class="btn sm ghost" id="btn-panels">PANELY</button>
+      <button class="btn sm ghost" id="btn-panels">PANELS</button>
     `;
     this.bottom.querySelector('#btn-geo').addEventListener('click', () => {
       audio.click();
@@ -239,7 +239,7 @@ export class HUDManager {
     if (!track) return;
     const content = items.length
       ? items
-      : [{ text: 'Provoz bez hlášených mimořádností', severity: 'low' }];
+      : [{ text: 'Traffic running with no reported incidents', severity: 'low' }];
     track.innerHTML = content
       .concat(content)
       .map(
@@ -250,11 +250,11 @@ export class HUDManager {
       .join('');
   }
 
-  /* ------------------------------ události ---------------------------- */
+  /* ------------------------------ events ------------------------------ */
 
   bindEvents() {
     bus.on('feed:status', (payload) => {
-      // služby hlásí stav přes sběrnici; tady se ukládá do stavu a překreslí
+      // services report status via the bus; here it is stored in state and re-rendered
       state.feeds.set(payload.id, { ...(state.feeds.get(payload.id) ?? {}), ...payload });
       this.renderFeeds();
     });
@@ -386,8 +386,8 @@ export class HUDManager {
       riders.textContent = n == null ? '—' : `~${n}`;
       riders.parentElement.title =
         n == null
-          ? 'odhad jezdců zatím není k dispozici — GBFS výpůjčky nezveřejňuje, hodnota se zpřesní za provozu'
-          : `odhad kol v pohybu: ${n} (z ${state.bikeFleet.fleetPeak} zaznamenaných)`;
+          ? 'rider estimate not available yet — GBFS does not publish rentals, the value will refine during operation'
+          : `estimate of bikes in motion: ${n} (of ${state.bikeFleet.fleetPeak} recorded)`;
     }
     const allBikes = bikes.flatMap((b) => b.bikeList ?? []);
     const rangeNode = document.getElementById('tb-batt');
@@ -399,7 +399,7 @@ export class HUDManager {
       rangeNode.parentElement.className = `tb-stat ${avg != null && avg < 25 ? 'bad' : avg != null && avg < 45 ? 'warn' : ''}`;
     }
 
-    // počty u přepínačů vrstev
+    // counts next to layer toggles
     const counts = {
       tram: byMode.tram,
       trolleybus: byMode.trolleybus,
@@ -417,7 +417,7 @@ export class HUDManager {
   }
 
   update(nowMs) {
-    // hodiny s datem — v pravém rohu, aktualizace každou sekundu
+    // clock with date — in the right corner, updated every second
     const clock = document.getElementById('tb-clock');
     if (clock) {
       const t = hhmmss(Date.now());
@@ -425,7 +425,7 @@ export class HUDManager {
         clock.textContent = t;
         const dateNode = document.getElementById('tb-date');
         if (dateNode) {
-          dateNode.textContent = new Date().toLocaleDateString('cs-CZ', {
+          dateNode.textContent = new Date().toLocaleDateString('en-GB', {
             weekday: 'short',
             day: 'numeric',
             month: 'numeric',
@@ -467,9 +467,9 @@ export class HUDManager {
   }
 
   /**
-   * Jemné rušení přes obraz. Radarový sweep (rotující výseč a soustředné
-   * kružnice) je ve výchozím stavu vypnutý — zakrýval mapu. Dá se vrátit
-   * přes VITE_RADAR=true.
+   * Subtle interference over the image. The radar sweep (rotating wedge and
+   * concentric circles) is off by default — it obscured the map. It can be
+   * brought back via VITE_RADAR=true.
    */
   drawFx(nowMs) {
     const ctx = this.fxCtx;
@@ -479,7 +479,7 @@ export class HUDManager {
 
     if (CONFIG.ui.radar) this.drawRadar(ctx, w, h, nowMs);
 
-    // občasný glitch pruh
+    // occasional glitch stripe
     if (Math.random() < 0.006) {
       const y = Math.random() * h;
       ctx.fillStyle = 'rgba(36,215,255,0.09)';
@@ -514,7 +514,7 @@ export class HUDManager {
     }
   }
 
-  /* ------------------------------- toasty ----------------------------- */
+  /* ------------------------------- toasts ----------------------------- */
 
   toast(text, level = 'ok', ttl = 3400) {
     const node = el('div', `toast ${level === 'ok' ? '' : level}`, escapeHtml(text));

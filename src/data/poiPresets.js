@@ -1,12 +1,12 @@
 /**
- * Definice POI kategorií pro dotazy do Overpass API.
- * Každá kategorie = množina OSM filtrů + barva + ikona (glyf).
+ * Definition of POI categories for Overpass API queries.
+ * Each category = a set of OSM filters + color + icon (glyph).
  */
 
 export const POI_CATEGORIES = [
   {
     id: 'shop',
-    label: 'Obchody',
+    label: 'Shops',
     glyph: '▣',
     color: [255, 176, 32],
     filters: [
@@ -16,7 +16,7 @@ export const POI_CATEGORIES = [
   },
   {
     id: 'office',
-    label: 'Úřady & instituce',
+    label: 'Offices & institutions',
     glyph: '⬢',
     color: [36, 215, 255],
     filters: [
@@ -27,7 +27,7 @@ export const POI_CATEGORIES = [
   },
   {
     id: 'education',
-    label: 'Školy & ZČU',
+    label: 'Schools & ZČU',
     glyph: '✦',
     color: [176, 107, 255],
     filters: ['nwr["amenity"~"^(university|college|school)$"]'],
@@ -35,7 +35,7 @@ export const POI_CATEGORIES = [
   },
   {
     id: 'health',
-    label: 'Zdravotnictví',
+    label: 'Healthcare',
     glyph: '✚',
     color: [255, 59, 92],
     filters: ['nwr["amenity"~"^(hospital|clinic|doctors|pharmacy)$"]'],
@@ -43,7 +43,7 @@ export const POI_CATEGORIES = [
   },
   {
     id: 'food',
-    label: 'Restaurace & bary',
+    label: 'Restaurants & bars',
     glyph: '◈',
     color: [0, 255, 168],
     filters: ['nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food)$"]'],
@@ -51,7 +51,7 @@ export const POI_CATEGORIES = [
   },
   {
     id: 'culture',
-    label: 'Kultura & památky',
+    label: 'Culture & landmarks',
     glyph: '★',
     color: [255, 138, 212],
     filters: [

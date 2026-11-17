@@ -1,19 +1,19 @@
 # =============================================================================
-#  PILSEN TACTICAL DISPATCH — obraz pro NAS
-#  Dvoufázový build: Node sestaví statické soubory, nginx je servíruje
-#  a zároveň dělá proxy pro Overpass a Nominatim (jediné dva zdroje bez CORS).
+#  PILSEN TACTICAL DISPATCH — image for NAS
+#  Two-stage build: Node builds the static files, nginx serves them
+#  and also acts as a proxy for Overpass and Nominatim (the only two sources without CORS).
 # =============================================================================
 
 # ---------- 1) build ----------
 FROM node:22-alpine AS build
 WORKDIR /app
 
-# závislosti zvlášť, ať se vrstva cachuje a rebuild je rychlý
+# dependencies separately, so the layer is cached and rebuilds are fast
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY . .
-# .env se do obrazu nekopíruje; hodnoty jdou předat build argumenty
+# .env is not copied into the image; values can be passed as build arguments
 ARG VITE_MAP_ANTIALIAS=auto
 ARG VITE_RADAR=false
 ARG VITE_AUDIO=true
@@ -22,10 +22,10 @@ ENV VITE_MAP_ANTIALIAS=$VITE_MAP_ANTIALIAS \
     VITE_AUDIO=$VITE_AUDIO
 RUN npm run build
 
-# ---------- 2) běh ----------
+# ---------- 2) runtime ----------
 FROM nginx:1.27-alpine AS runtime
 
-# curl kvůli healthchecku
+# curl for the healthcheck
 RUN apk add --no-cache curl tzdata \
  && cp /usr/share/zoneinfo/Europe/Prague /etc/localtime \
  && echo "Europe/Prague" > /etc/timezone

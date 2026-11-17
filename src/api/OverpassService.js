@@ -1,9 +1,9 @@
 /**
- * OverpassService — POI z OpenStreetMap
- * =====================================
- * Overpass posílá CORS hlavičky, takže tenhle zdroj je opravdu živý i bez
- * proxy. Odpovědi se kešují v localStorage (defaultně 72 h), protože se POI
- * v čase skoro nemění a Overpass má rate limit.
+ * OverpassService — POIs from OpenStreetMap
+ * =========================================
+ * Overpass sends CORS headers, so this source is genuinely live even without
+ * a proxy. Responses are cached in localStorage (72 h by default), because POIs
+ * barely change over time and Overpass has a rate limit.
  */
 
 import CONFIG from '../config.js';
@@ -14,8 +14,8 @@ import { cache, fetchWithTimeout } from '../core/utils.js';
 const FEED_ID = 'poi';
 
 /**
- * Dotaz na Overpass s postupným zkoušením nakonfigurovaných endpointů.
- * Overpass běžně vrací 429/504, když je přetížený — proto mirrory.
+ * Query Overpass, trying the configured endpoints in turn.
+ * Overpass commonly returns 429/504 when overloaded — hence the mirrors.
  */
 export async function overpassRequest(query, { signal, timeoutMs = 60000 } = {}) {
   const endpoints = CONFIG.api.overpass.endpoints;
@@ -38,7 +38,7 @@ export async function overpassRequest(query, { signal, timeoutMs = 60000 } = {})
       lastErr = err;
     }
   }
-  throw lastErr ?? new Error('žádný Overpass endpoint neodpověděl');
+  throw lastErr ?? new Error('no Overpass endpoint responded');
 }
 
 export class OverpassService {
@@ -56,7 +56,7 @@ export class OverpassService {
     return `[out:json][timeout:${CONFIG.api.overpass.timeoutSec}];\n(\n${body}\n);\nout center tags 3000;`;
   }
 
-  /** @param {string[]} categoryIds  které kategorie načíst (default: všechny) */
+  /** @param {string[]} categoryIds  which categories to load (default: all) */
   async load(categoryIds) {
     if (this.loading) return this.pois;
     const cats = POI_CATEGORIES.filter((c) => !categoryIds || categoryIds.includes(c.id));
@@ -118,7 +118,7 @@ export class OverpassService {
       return pois;
     } catch (err) {
       bus.emit('feed:status', { id: FEED_ID, state: 'err', detail: err.message });
-      bus.emit('ui:toast', { text: `POI: Overpass selhal (${err.message})`, level: 'warn' });
+      bus.emit('ui:toast', { text: `POI: Overpass failed (${err.message})`, level: 'warn' });
       return [];
     } finally {
       this.loading = false;
@@ -137,7 +137,7 @@ export class OverpassService {
 function classify(tags, cats) {
   for (const c of cats) {
     for (const f of c.filters) {
-      // z filtru vytáhneme klíč a regex hodnot: nwr["amenity"~"^(a|b)$"]
+      // from the filter we extract the key and the value regex: nwr["amenity"~"^(a|b)$"]
       const m = f.match(/\["([^"]+)"(?:([=~])"([^"]+)")?\]/);
       if (!m) continue;
       const [, key, op, val] = m;

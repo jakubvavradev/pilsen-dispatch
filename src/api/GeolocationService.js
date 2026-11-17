@@ -1,16 +1,16 @@
 /**
- * GeolocationService — sledování vlastní polohy
- * =============================================
+ * GeolocationService — tracking the user's own position
+ * =====================================================
  *
- * Drží polohu z `navigator.geolocation.watchPosition` a vysílá ji na sběrnici.
- * Používá ji plánovač („odsud“) i mapa (značka s kruhem přesnosti).
+ * Holds the position from `navigator.geolocation.watchPosition` and broadcasts it on the bus.
+ * Used by the planner ("from here") and by the map (marker with accuracy circle).
  *
- * Pozor na dvě věci, na které se dá narazit při nasazení:
- *   • Geolocation API funguje **jen v zabezpečeném kontextu** — https nebo
- *     localhost. Na NASu servírovaném přes prosté http prohlížeč polohu
- *     nevydá a je potřeba to uživateli říct, ne mlčet.
- *   • Souhlas se ptá pouze na uživatelské gesto, takže sledování startuje
- *     až po kliknutí, ne samo při načtení.
+ * Two things to watch out for when deploying:
+ *   • The Geolocation API works **only in a secure context** — https or
+ *     localhost. On a NAS served over plain http the browser will not
+ *     hand out the position, and the user has to be told so, not left in silence.
+ *   • Consent is requested only on a user gesture, so tracking starts
+ *     only after a click, not on its own at load.
  */
 
 import bus from '../core/EventBus.js';
@@ -31,10 +31,10 @@ export class GeolocationService {
     return typeof window !== 'undefined' && window.isSecureContext;
   }
 
-  /** Proč sledování nejde spustit — nebo `null`, když je vše v pořádku. */
+  /** Why tracking cannot be started — or `null` if everything is fine. */
   blockedReason() {
-    if (!this.supported) return 'prohlížeč neumí geolokaci';
-    if (!this.secure) return 'poloha vyžaduje https (nebo localhost)';
+    if (!this.supported) return 'browser does not support geolocation';
+    if (!this.secure) return 'location requires https (or localhost)';
     return null;
   }
 
@@ -43,7 +43,7 @@ export class GeolocationService {
     if (blocked) {
       this.error = blocked;
       bus.emit('geo:error', { message: blocked });
-      bus.emit('ui:toast', { text: `POLOHA NEDOSTUPNÁ — ${blocked.toUpperCase()}`, level: 'warn' });
+      bus.emit('ui:toast', { text: `LOCATION UNAVAILABLE — ${blocked.toUpperCase()}`, level: 'warn' });
       return false;
     }
     if (this.tracking) return true;
@@ -67,14 +67,14 @@ export class GeolocationService {
       (err) => {
         const msg =
           {
-            1: 'přístup k poloze zamítnut',
-            2: 'poloha není dostupná',
-            3: 'vypršel čas na určení polohy',
+            1: 'location access denied',
+            2: 'location unavailable',
+            3: 'location request timed out',
           }[err.code] ?? err.message;
         this.error = msg;
         bus.emit('geo:error', { message: msg });
-        bus.emit('ui:toast', { text: `POLOHA: ${msg.toUpperCase()}`, level: 'warn' });
-        // zamítnutí je trvalé — nemá smysl dál držet sledování
+        bus.emit('ui:toast', { text: `LOCATION: ${msg.toUpperCase()}`, level: 'warn' });
+        // denial is permanent — no point in keeping the tracking going
         if (err.code === 1) this.stop();
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
@@ -97,7 +97,7 @@ export class GeolocationService {
     return this.start();
   }
 
-  /** Jednorázové zjištění polohy — pro tlačítko „odsud“. */
+  /** One-off position lookup — for the "from here" button. */
   once(timeoutMs = 15000) {
     return new Promise((resolve, reject) => {
       const blocked = this.blockedReason();

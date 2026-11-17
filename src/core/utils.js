@@ -1,14 +1,14 @@
 /**
- * Sdílené pomocné funkce — geometrie, čas, formátování, datové struktury.
- * Bez závislostí, ať jde použít i ve web workeru.
+ * Shared helper functions — geometry, time, formatting, data structures.
+ * No dependencies, so it can also be used in a web worker.
  */
 
 export const EARTH_R = 6371008.8;
 export const DEG = Math.PI / 180;
 
-/* ============================ GEOMETRIE ================================= */
+/* ============================ GEOMETRY ================================== */
 
-/** Vzdálenost dvou [lon,lat] bodů v metrech (haversine). */
+/** Distance between two [lon,lat] points in meters (haversine). */
 export function haversine(a, b) {
   const dLat = (b[1] - a[1]) * DEG;
   const dLon = (b[0] - a[0]) * DEG;
@@ -19,7 +19,7 @@ export function haversine(a, b) {
   return 2 * EARTH_R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Azimut z A do B ve stupních (0 = sever, po směru hodinových ručiček). */
+/** Bearing from A to B in degrees (0 = north, clockwise). */
 export function bearing(a, b) {
   const la1 = a[1] * DEG;
   const la2 = b[1] * DEG;
@@ -29,7 +29,7 @@ export function bearing(a, b) {
   return (Math.atan2(y, x) / DEG + 360) % 360;
 }
 
-/** Posun bodu o `dist` metrů v azimutu `brg`. */
+/** Moves a point by `dist` meters along bearing `brg`. */
 export function destination(p, dist, brg) {
   const d = dist / EARTH_R;
   const b = brg * DEG;
@@ -41,7 +41,7 @@ export function destination(p, dist, brg) {
   return [((lo2 / DEG + 540) % 360) - 180, la2 / DEG];
 }
 
-/** Lokální metrická projekce kolem referenčního bodu (dost přesná pro město). */
+/** Local metric projection around a reference point (accurate enough for a city). */
 export function makeLocalProjector(ref) {
   const mPerDegLat = 111132.92 - 559.82 * Math.cos(2 * ref[1] * DEG);
   const mPerDegLon = 111412.84 * Math.cos(ref[1] * DEG) - 93.5 * Math.cos(3 * ref[1] * DEG);
@@ -51,7 +51,7 @@ export function makeLocalProjector(ref) {
   };
 }
 
-/** Kumulativní délky podél polyline (v metrech). */
+/** Cumulative lengths along a polyline (in meters). */
 export function cumulativeDistances(path) {
   const cum = new Float64Array(path.length);
   for (let i = 1; i < path.length; i++) cum[i] = cum[i - 1] + haversine(path[i - 1], path[i]);
@@ -59,15 +59,15 @@ export function cumulativeDistances(path) {
 }
 
 /**
- * Bod na polyline ve vzdálenosti `dist` od začátku.
- * Vrací { position, bearing, index, t }.
+ * Point on a polyline at distance `dist` from the start.
+ * Returns { position, bearing, index, t }.
  */
 export function pointAtDistance(path, cum, dist) {
   const total = cum[cum.length - 1];
   if (!path.length) return { position: [0, 0], bearing: 0, index: 0, t: 0 };
   if (path.length === 1) return { position: path[0], bearing: 0, index: 0, t: 0 };
   const d = Math.max(0, Math.min(total, dist));
-  // binární hledání segmentu
+  // binary search for the segment
   let lo = 0;
   let hi = cum.length - 1;
   while (lo < hi - 1) {
@@ -87,7 +87,7 @@ export function pointAtDistance(path, cum, dist) {
   };
 }
 
-/** Nejbližší bod polyline k zadanému bodu; vrací vzdálenost podél trasy. */
+/** Closest point on a polyline to the given point; returns the distance along the route. */
 export function projectOnPath(path, cum, p) {
   let best = { dist: Infinity, along: 0, position: path[0] ?? p, index: 0 };
   for (let i = 0; i < path.length - 1; i++) {
@@ -107,7 +107,7 @@ export function projectOnPath(path, cum, p) {
   return best;
 }
 
-/** Zjemnění polyline vkládáním bodů (kubický Catmull-Rom) — hezčí oblouky. */
+/** Smoothing a polyline by inserting points (cubic Catmull-Rom) — nicer curves. */
 export function smoothPath(path, subdivisions = 4) {
   if (path.length < 3) return path.slice();
   const out = [];
@@ -139,7 +139,7 @@ export function smoothPath(path, subdivisions = 4) {
   return out;
 }
 
-/** Odstranění po sobě jdoucích duplicit / mikroskopických kroků. */
+/** Removing consecutive duplicates / microscopic steps. */
 export function dedupePath(path, minMeters = 1.5) {
   const out = [];
   for (const p of path) {
@@ -150,13 +150,13 @@ export function dedupePath(path, minMeters = 1.5) {
   return out;
 }
 
-/** Je bod uvnitř bboxu [w,s,e,n]? */
+/** Is the point inside the bbox [w,s,e,n]? */
 export function inBBox(p, bbox) {
   return p[0] >= bbox[0] && p[0] <= bbox[2] && p[1] >= bbox[1] && p[1] <= bbox[3];
 }
 
 
-/** Je bod uvnitř prstence (ray casting)? Prstenec je pole [lon,lat]. */
+/** Is the point inside the ring (ray casting)? The ring is an array of [lon,lat]. */
 export function pointInRing(point, ring) {
   const [x, y] = point;
   let inside = false;
@@ -169,8 +169,8 @@ export function pointInRing(point, ring) {
 }
 
 /**
- * Je bod uvnitř GeoJSON Polygonu / MultiPolygonu?
- * Respektuje díry (druhý a další prstenec polygonu).
+ * Is the point inside a GeoJSON Polygon / MultiPolygon?
+ * Respects holes (the second and further rings of a polygon).
  */
 export function pointInGeometry(point, geometry) {
   if (!geometry) return false;
@@ -189,14 +189,14 @@ export function pointInGeometry(point, geometry) {
   return false;
 }
 
-/** "06:00" → sekundy od půlnoci; prázdné → null */
+/** "06:00" → seconds since midnight; empty → null */
 export function parseClock(hhmmStr) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmmStr ?? '').trim());
   if (!m) return null;
   return Number(m[1]) * 3600 + Number(m[2]) * 60;
 }
 
-/* =============================== ČAS ==================================== */
+/* ================================ TIME ================================== */
 
 export const SEC = 1000;
 
@@ -204,7 +204,7 @@ export function pad2(n) {
   return String(n).padStart(2, '0');
 }
 
-/** "14:32" z Date/ms */
+/** "14:32" from Date/ms */
 export function hhmm(t) {
   const d = t instanceof Date ? t : new Date(t);
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
@@ -216,7 +216,7 @@ export function hhmmss(t) {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
-/** Sekundy → "4 min" / "1 h 12 min" / "38 s" */
+/** Seconds → "4 min" / "1 h 12 min" / "38 s" */
 export function humanDuration(sec) {
   const s = Math.round(sec);
   if (s < 60) return `${s} s`;
@@ -225,13 +225,13 @@ export function humanDuration(sec) {
   return `${Math.floor(m / 60)} h ${pad2(m % 60)} min`;
 }
 
-/** Sekundy → "mm:ss" */
+/** Seconds → "mm:ss" */
 export function mmss(sec) {
   const s = Math.max(0, Math.round(sec));
   return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
 }
 
-/** Zpoždění s +/- znaménkem */
+/** Delay with +/- sign */
 export function signedDelay(sec) {
   const s = Math.round(sec);
   if (Math.abs(s) < 15) return 'ON TIME';
@@ -240,32 +240,32 @@ export function signedDelay(sec) {
   return a < 60 ? `${sign}${a} s` : `${sign}${Math.floor(a / 60)}:${pad2(a % 60)}`;
 }
 
-/** Sekundy od půlnoci pro daný timestamp (lokální čas). */
+/** Seconds since midnight for a given timestamp (local time). */
 export function secondsOfDay(ts) {
   const d = new Date(ts);
   return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
 }
 
-/** Timestamp půlnoci dne, do kterého ts spadá. */
+/** Timestamp of midnight of the day the ts falls into. */
 export function startOfDay(ts) {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
 
-/* ============================= MATEMATIKA =============================== */
+/* ============================== MATH ==================================== */
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const invLerp = (a, b, v) => (b === a ? 0 : (v - a) / (b - a));
 
-/** Lineární interpolace úhlů přes nejkratší oblouk. */
+/** Linear interpolation of angles along the shortest arc. */
 export function lerpAngle(a, b, t) {
   let d = ((b - a + 540) % 360) - 180;
   return (a + d * t + 360) % 360;
 }
 
-/** Deterministický pseudonáhodný generátor (mulberry32). */
+/** Deterministic pseudo-random generator (mulberry32). */
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -277,7 +277,7 @@ export function rng(seed) {
   };
 }
 
-/** Stabilní 32bit hash řetězce. */
+/** Stable 32-bit string hash. */
 export function hashCode(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -287,9 +287,9 @@ export function hashCode(str) {
   return h >>> 0;
 }
 
-/* =========================== STRUKTURY ================================== */
+/* ============================ STRUCTURES ================================ */
 
-/** Binární minimální halda. */
+/** Binary min-heap. */
 export class MinHeap {
   constructor(scoreFn = (x) => x.score) {
     this.items = [];
@@ -332,7 +332,7 @@ export class MinHeap {
   }
 }
 
-/** Prostorová mřížka pro rychlé hledání nejbližších bodů. */
+/** Spatial grid for fast nearest-point lookup. */
 export class SpatialIndex {
   constructor(cellDeg = 0.004) {
     this.cell = cellDeg;
@@ -347,9 +347,9 @@ export class SpatialIndex {
     if (!bucket) this.map.set(k, (bucket = []));
     bucket.push(item);
   }
-  /** Prvky v okolí `radiusM` (hrubý filtr po buňkách, přesná vzdálenost na volajícím). */
+  /** Items within `radiusM` (coarse per-cell filter, exact distance is up to the caller). */
   near(lon, lat, radiusM) {
-    const rDeg = radiusM / 92000; // konzervativní (šířka je „kratší“ než délka)
+    const rDeg = radiusM / 92000; // conservative (width is "shorter" than length)
     const span = Math.max(1, Math.ceil(rDeg / this.cell));
     const cx = Math.floor(lon / this.cell);
     const cy = Math.floor(lat / this.cell);
@@ -364,7 +364,7 @@ export class SpatialIndex {
   }
 }
 
-/* ============================ RŮZNÉ ===================================== */
+/* ============================== MISC ==================================== */
 
 export function throttle(fn, ms) {
   let last = 0;
@@ -394,13 +394,13 @@ export function debounce(fn, ms) {
   };
 }
 
-/** Fetch s timeoutem a jedním opakováním. */
+/** Fetch with a timeout and one retry. */
 export async function fetchWithTimeout(url, opts = {}, timeoutMs = 15000, retries = 1) {
   for (let attempt = 0; ; attempt++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    // vlastní signál volajícího nesmí zmizet — navážeme ho na interní controller,
-    // jinak by šel zrušit jen timeout a ne samotné volání
+    // the caller's own signal must not get lost — we chain it to the internal controller,
+    // otherwise only the timeout could be cancelled and not the call itself
     const outer = opts.signal;
     const relay = () => ctrl.abort();
     if (outer) {
@@ -422,7 +422,7 @@ export async function fetchWithTimeout(url, opts = {}, timeoutMs = 15000, retrie
   }
 }
 
-/** localStorage cache s TTL; tiché selhání (private mode, plná kvóta). */
+/** localStorage cache with TTL; silent failure (private mode, full quota). */
 export const cache = {
   get(key, maxAgeMs) {
     try {
@@ -462,7 +462,7 @@ export function escapeHtml(s) {
   })[c]);
 }
 
-/** Zkratka na createElement s třídou a HTML obsahem. */
+/** Shortcut for createElement with a class and HTML content. */
 export function el(tag, className, html) {
   const node = document.createElement(tag);
   if (className) node.className = className;

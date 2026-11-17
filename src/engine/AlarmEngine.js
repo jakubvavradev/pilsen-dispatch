@@ -1,30 +1,30 @@
 /**
- * AlarmEngine — uživatelské alarmy nad živými daty
- * ================================================
+ * AlarmEngine — user alarms over live data
+ * ========================================
  *
- * Pravidla se vyhodnocují proti tomu, co právě teče z PMDP a Pilsen Bike.
- * Podporované druhy:
+ * Rules are evaluated against what is currently flowing in from PMDP and Pilsen Bike.
+ * Supported kinds:
  *
- *  DEPARTURE  odjezd ze zastávky — „upozorni mě 5 minut předtím, než pojede
- *             linka 4 ze Sadů Pětatřicátníků". Umí i „až první spoj po 6:00“.
- *  ARRIVAL    vůz se blíží k zastávce — „až bude linka 2 do dvou minut
- *             u Mrakodrapu“ (počítá se z živé polohy a jízdního řádu spoje).
- *  DELAY      linka nabrala zpoždění — „až bude 16 mít přes 5 minut“.
- *  BIKE       stav stanoviště Pilsen Bike — „až se objeví aspoň jedno kolo“,
- *             „až jich tam bude 6“ nebo „až tam bude kolo s dojezdem přes
- *             50 km“. Podmínky se dají kombinovat.
- *             (Stav baterie se neuvádí: kola mají dojezd 100 km, takže
- *             procento nabití a kilometr jsou totéž číslo.)
+ *  DEPARTURE  departure from a stop — "alert me 5 minutes before line 4
+ *             leaves from Sady Pětatřicátníků". Also handles "the first trip after 6:00".
+ *  ARRIVAL    vehicle approaching a stop — "when line 2 is within two minutes
+ *             of Mrakodrap" (computed from the live position and the trip's timetable).
+ *  DELAY      line has picked up a delay — "when 16 is more than 5 minutes late".
+ *  BIKE       state of a Pilsen Bike station — "when at least one bike shows up",
+ *             "when there are 6 of them" or "when there's a bike with a range over
+ *             50 km". Conditions can be combined.
+ *             (Battery level is not listed: the bikes have a 100 km range, so
+ *             charge percentage and kilometres are the same number.)
  *
- * Společné parametry každého alarmu:
- *   afterTime   počítá se až po této hodině (např. „první spoj po 6:00“)
- *   beforeTime  a nejpozději do téhle
- *   onlyFirst   hlídá jen první výskyt po `afterTime`, pak se sám vypne
- *   repeat      'once' = jednorázový, 'always' = opakovaně
- *   cooldownSec kolik sekund mlčet po spuštění (ať to nebubnuje)
- *   days        dny v týdnu, kdy je alarm aktivní (0 = neděle)
+ * Common parameters of every alarm:
+ *   afterTime   only counts after this time of day (e.g. "first trip after 6:00")
+ *   beforeTime  and at the latest until this time
+ *   onlyFirst   watches only the first occurrence after `afterTime`, then turns itself off
+ *   repeat      'once' = one-off, 'always' = repeating
+ *   cooldownSec how many seconds to stay quiet after firing (so it doesn't drum)
+ *   days        days of the week when the alarm is active (0 = Sunday)
  *
- * Alarmy se ukládají do localStorage, takže přežijí reload.
+ * Alarms are stored in localStorage, so they survive a reload.
  */
 
 import bus from '../core/EventBus.js';
@@ -34,42 +34,42 @@ import { cache, haversine, parseClock, secondsOfDay } from '../core/utils.js';
 const STORE_KEY = 'pilsen.alarms.v1';
 
 export const ALARM_KINDS = {
-  departure: { label: 'Odjezd ze zastávky', icon: '⏱' },
-  arrival: { label: 'Vůz se blíží', icon: '➜' },
-  delay: { label: 'Zpoždění linky', icon: '⚠' },
-  bike: { label: 'Stav kol na stanovišti', icon: '⚡' },
+  departure: { label: 'Departure from stop', icon: '⏱' },
+  arrival: { label: 'Vehicle approaching', icon: '➜' },
+  delay: { label: 'Line delay', icon: '⚠' },
+  bike: { label: 'Bike status at station', icon: '⚡' },
 };
 
 let seq = 1;
 
-/** Výchozí podoba alarmu — UI ji jen doplňuje. */
+/** Default shape of an alarm — the UI only fills it in. */
 export function makeAlarm(patch = {}) {
   return {
     id: `al-${Date.now().toString(36)}-${seq++}`,
     kind: 'departure',
     enabled: true,
     label: '',
-    // cíl
+    // target
     stopId: null,
     stopName: '',
     stationId: null,
     stationName: '',
     lineName: '',
     headsign: '',
-    // parametry
+    // parameters
     leadMin: 5,
     withinMin: 2,
     minDelayMin: 5,
     minBikes: 1,
     minRangeKm: null,
-    // časové okno
+    // time window
     afterTime: '',
     beforeTime: '',
     onlyFirst: false,
     repeat: 'always',
     cooldownSec: 300,
     days: [0, 1, 2, 3, 4, 5, 6],
-    // stav
+    // state
     lastFiredAt: 0,
     firedCount: 0,
     ...patch,
@@ -81,13 +81,13 @@ export class AlarmEngine {
     this.pmdp = pmdp;
     this.bikes = bikes;
     this.alarms = [];
-    /** odjezdy pro zastávky, na které visí alarm */
+    /** departures for stops that have an alarm attached */
     this.departureCache = new Map(); // stopId → { at, deps }
     this.timer = null;
     this.load();
   }
 
-  /* ------------------------------ úložiště --------------------------- */
+  /* ------------------------------ storage ---------------------------- */
 
   load() {
     const stored = cache.get(STORE_KEY);
@@ -121,12 +121,12 @@ export class AlarmEngine {
     this.save();
   }
 
-  /* ------------------------------- běh ------------------------------- */
+  /* ------------------------------- run ------------------------------- */
 
   start() {
     bus.on('vehicles:update', () => this.evaluateVehicleAlarms());
     bus.on('bikes:update', () => this.evaluateBikeAlarms());
-    // odjezdové tabule pro zastávky s alarmem se tahají zvlášť
+    // departure boards for stops with an alarm are fetched separately
     this.timer = setInterval(() => this.refreshDepartures(), 30000);
     this.refreshDepartures();
   }
@@ -135,7 +135,7 @@ export class AlarmEngine {
     clearInterval(this.timer);
   }
 
-  /** Je alarm v tuhle chvíli aktivní (den, časové okno, cooldown)? */
+  /** Is the alarm active right now (day, time window, cooldown)? */
   isArmed(alarm, now = Date.now()) {
     if (!alarm.enabled) return false;
     const d = new Date(now);
@@ -161,9 +161,9 @@ export class AlarmEngine {
     bus.emit('alarm:fired', { alarm, text, detail });
   }
 
-  /* --------------------------- odjezdy / příjezdy -------------------- */
+  /* --------------------------- departures / arrivals ----------------- */
 
-  /** Stáhne tabule pro zastávky, na které visí alarm typu departure. */
+  /** Fetches boards for stops that have a departure-type alarm attached. */
   async refreshDepartures() {
     const stopIds = [
       ...new Set(
@@ -179,7 +179,7 @@ export class AlarmEngine {
         const deps = await this.pmdp.departures(stop, { maxResults: 12 });
         this.departureCache.set(stopId, { at: Date.now(), deps });
       } catch {
-        /* tabule se nepovedla — zkusí se za 30 s znovu */
+        /* the board failed — will retry in 30 s */
       }
     }
     this.evaluateDepartureAlarms();
@@ -196,13 +196,13 @@ export class AlarmEngine {
       const matches = entry.deps.filter((d) => {
         if (alarm.lineName && String(d.lineName) !== String(alarm.lineName)) return false;
         if (alarm.headsign && !String(d.headsign ?? '').includes(alarm.headsign)) return false;
-        // „první po 6:00“ — odjezd musí padnout až za tuhle hodinu
+        // "first after 6:00" — the departure must fall after this time
         if (after != null && secondsOfDay(d.departureAt + d.delaySec * 1000) < after) return false;
         return true;
       });
       if (!matches.length) continue;
 
-      // nejbližší odpovídající odjezd
+      // nearest matching departure
       const next = matches
         .map((d) => ({ d, at: d.departureAt + d.delaySec * 1000 }))
         .filter((x) => x.at > now - 30000)
@@ -211,17 +211,17 @@ export class AlarmEngine {
 
       const minsLeft = (next.at - now) / 60000;
       if (minsLeft <= alarm.leadMin && minsLeft > -0.6) {
-        const late = next.d.delaySec >= 60 ? ` (zpoždění ${Math.round(next.d.delaySec / 60)} min)` : '';
+        const late = next.d.delaySec >= 60 ? ` (delay ${Math.round(next.d.delaySec / 60)} min)` : '';
         this.fire(
           alarm,
-          `${alarm.stopName}: linka ${next.d.lineName} → ${next.d.headsign} odjíždí za ${Math.max(0, Math.round(minsLeft))} min${late}`,
+          `${alarm.stopName}: line ${next.d.lineName} → ${next.d.headsign} departs in ${Math.max(0, Math.round(minsLeft))} min${late}`,
           { departure: next.d },
         );
       }
     }
   }
 
-  /* ----------------------- vozidla: příjezd a zpoždění --------------- */
+  /* ----------------------- vehicles: arrival and delay --------------- */
 
   evaluateVehicleAlarms() {
     const now = Date.now();
@@ -238,7 +238,7 @@ export class AlarmEngine {
         if (hit) {
           this.fire(
             alarm,
-            `Linka ${hit.label} (voz ${hit.vehicleNumber}) má zpoždění ${Math.round(hit.delaySec / 60)} min, směr ${hit.headsign}`,
+            `Line ${hit.label} (vehicle ${hit.vehicleNumber}) is ${Math.round(hit.delaySec / 60)} min late, heading ${hit.headsign}`,
             { vehicle: hit },
           );
         }
@@ -252,8 +252,8 @@ export class AlarmEngine {
           (v) => !alarm.lineName || String(v.label) === String(alarm.lineName),
         );
         for (const v of candidates) {
-          // vůz musí mít hlášenou právě tuhle zastávku jako následující,
-          // jinak by alarm spustil i protijedoucí spoj o pár set metrů dál
+          // the vehicle must report exactly this stop as its next one,
+          // otherwise the alarm would also fire for an oncoming trip a few hundred metres away
           const heading = (v.nextStopName ?? '').trim() === stop.name.trim();
           if (!heading) continue;
           const dist = haversine([v.lon, v.lat], [stop.lon, stop.lat]);
@@ -262,7 +262,7 @@ export class AlarmEngine {
           if (etaMin <= alarm.withinMin) {
             this.fire(
               alarm,
-              `Linka ${v.label} bude na zastávce ${stop.name} zhruba za ${Math.max(0, Math.round(etaMin))} min (${Math.round(dist)} m)`,
+              `Line ${v.label} will be at stop ${stop.name} in about ${Math.max(0, Math.round(etaMin))} min (${Math.round(dist)} m)`,
               { vehicle: v, stop },
             );
             break;
@@ -272,7 +272,7 @@ export class AlarmEngine {
     }
   }
 
-  /* ------------------------------- kola ------------------------------ */
+  /* ------------------------------- bikes ----------------------------- */
 
   evaluateBikeAlarms() {
     const now = Date.now();
@@ -282,7 +282,7 @@ export class AlarmEngine {
       if (!station) continue;
 
       const list = station.bikeList ?? [];
-      // kola, která splní požadavek na baterii i dojezd
+      // bikes that meet both the battery and range requirements
       const usable = list.filter(
         (b) => alarm.minRangeKm == null || (b.rangeM ?? 0) / 1000 >= alarm.minRangeKm,
       );
@@ -290,12 +290,12 @@ export class AlarmEngine {
       if (usable.length >= (alarm.minBikes || 1)) {
         const best = usable[0];
         const cond = [];
-        if (alarm.minBikes > 1) cond.push(`${usable.length}× kolo`);
-        if (alarm.minRangeKm != null) cond.push(`dojezd ≥ ${alarm.minRangeKm} km`);
+        if (alarm.minBikes > 1) cond.push(`${usable.length}× bike`);
+        if (alarm.minRangeKm != null) cond.push(`range ≥ ${alarm.minRangeKm} km`);
         this.fire(
           alarm,
-          `${station.name}: ${usable.length} kol k dispozici` +
-            (best ? ` — nejlepší #${best.label} s dojezdem ${Math.round((best.rangeM ?? 0) / 1000)} km` : '') +
+          `${station.name}: ${usable.length} bikes available` +
+            (best ? ` — best #${best.label} with a range of ${Math.round((best.rangeM ?? 0) / 1000)} km` : '') +
             (cond.length ? ` [${cond.join(', ')}]` : ''),
           { station, bikes: usable },
         );
@@ -303,25 +303,25 @@ export class AlarmEngine {
     }
   }
 
-  /** Lidsky čitelný popis pravidla — do seznamu v panelu. */
+  /** Human-readable description of the rule — for the list in the panel. */
   describe(alarm) {
     const win = [];
-    if (alarm.afterTime) win.push(`po ${alarm.afterTime}`);
-    if (alarm.beforeTime) win.push(`do ${alarm.beforeTime}`);
-    if (alarm.onlyFirst) win.push('jen první');
+    if (alarm.afterTime) win.push(`after ${alarm.afterTime}`);
+    if (alarm.beforeTime) win.push(`until ${alarm.beforeTime}`);
+    if (alarm.onlyFirst) win.push('first only');
     const suffix = win.length ? ` · ${win.join(', ')}` : '';
 
     switch (alarm.kind) {
       case 'departure':
-        return `${alarm.stopName || 'zastávka'}${alarm.lineName ? ` · linka ${alarm.lineName}` : ''} — ${alarm.leadMin} min před odjezdem${suffix}`;
+        return `${alarm.stopName || 'stop'}${alarm.lineName ? ` · line ${alarm.lineName}` : ''} — ${alarm.leadMin} min before departure${suffix}`;
       case 'arrival':
-        return `${alarm.lineName ? `Linka ${alarm.lineName}` : 'Jakýkoli vůz'} do ${alarm.withinMin} min u ${alarm.stopName || 'zastávky'}${suffix}`;
+        return `${alarm.lineName ? `Line ${alarm.lineName}` : 'Any vehicle'} within ${alarm.withinMin} min of ${alarm.stopName || 'stop'}${suffix}`;
       case 'delay':
-        return `${alarm.lineName ? `Linka ${alarm.lineName}` : 'Libovolná linka'} — zpoždění nad ${alarm.minDelayMin} min${suffix}`;
+        return `${alarm.lineName ? `Line ${alarm.lineName}` : 'Any line'} — delay over ${alarm.minDelayMin} min${suffix}`;
       case 'bike': {
-        const parts = [`${alarm.minBikes || 1}× kolo`];
-        if (alarm.minRangeKm != null) parts.push(`dojezd ≥ ${alarm.minRangeKm} km`);
-        return `${alarm.stationName || 'stanoviště'} — ${parts.join(', ')}${suffix}`;
+        const parts = [`${alarm.minBikes || 1}× bike`];
+        if (alarm.minRangeKm != null) parts.push(`range ≥ ${alarm.minRangeKm} km`);
+        return `${alarm.stationName || 'station'} — ${parts.join(', ')}${suffix}`;
       }
       default:
         return alarm.label || alarm.kind;

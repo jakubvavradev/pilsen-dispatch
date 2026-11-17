@@ -5,13 +5,14 @@ import path from 'node:path';
 /**
  * Dev proxy + relay.
  *
- * Většina dopravních / kamerových endpointů neposílá CORS hlavičky, takže je
- * v prohlížeči nelze číst přímo. Ve vývoji je tedy tuneluje Vite; v produkci
- * je potřeba stejné cesty vystavit vlastním reverzním proxy (viz README).
+ * Most transit / camera endpoints don't send CORS headers, so they can't
+ * be read directly in the browser. In development Vite tunnels them; in
+ * production the same paths must be exposed via your own reverse proxy
+ * (see README).
  */
 
-// Hosty, které smí projít přes /proxy/raw. Držíme allowlist, ať z dev serveru
-// nevznikne otevřená proxy do internetu.
+// Hosts allowed through /proxy/raw. We keep an allowlist so the dev server
+// doesn't turn into an open proxy to the internet.
 const RELAY_ALLOWLIST = [
   'api.golemio.cz',
   'api.nextbike.net',
@@ -76,13 +77,14 @@ function relayPlugin() {
 }
 
 /**
- * Jednosouborový build.
+ * Single-file build.
  *
- * Běžný build vydá `<script type="module">`, jenže ES moduly prohlížeč
- * z `file://` odmítne načíst (origin je `null`) — po dvojkliku na index.html
- * se pak nespustí vůbec nic. Tenhle plugin proto po sestavení vloží veškerý
- * JS i CSS přímo do HTML a udělá z něj jediný soubor, který jde otevřít
- * odkudkoli: z disku, z USB, ze sdílené složky na NASu.
+ * A regular build emits `<script type="module">`, but browsers refuse to
+ * load ES modules from `file://` (the origin is `null`) — so after
+ * double-clicking index.html nothing runs at all. This plugin therefore
+ * inlines all JS and CSS into the HTML after the build, producing a single
+ * file that can be opened from anywhere: from disk, from a USB stick, from
+ * a shared folder on a NAS.
  */
 function singleFilePlugin(outFile) {
   return {
@@ -95,11 +97,11 @@ function singleFilePlugin(outFile) {
       let html = fs.readFileSync(htmlPath, 'utf8');
 
       /*
-       * Skript se vytáhne z hlavičky a vloží až na konec těla.
-       * Vite u klasického (nemodulového) buildu dává <script> do <head>,
-       * jenže inline klasický skript se spustí okamžitě — tedy dřív, než
-       * existuje <body>. Všechna getElementById by vrátila null a aplikace
-       * by se tvářila, že se vůbec nespustila.
+       * The script is pulled out of the head and inserted at the end of the body.
+       * For a classic (non-module) build Vite puts the <script> in <head>,
+       * but an inline classic script runs immediately — i.e. before <body>
+       * exists. Every getElementById would return null and the app would
+       * look like it never started at all.
        */
       let inlineJs = '';
       html = html.replace(
@@ -123,10 +125,11 @@ function singleFilePlugin(outFile) {
 
       if (inlineJs) {
         /*
-         * Náhrada MUSÍ jít přes funkci. Kdyby se předal řetězec, `replace`
-         * by v něm rozvinul speciální sekvence `$&`, `$\`` a `$'` — a protože
-         * bundle takové znaky obsahuje uvnitř regulárních výrazů, vložil by
-         * si do sebe kus dokumentu a skript by skončil na SyntaxError.
+         * The replacement MUST go through a function. If a string were passed,
+         * `replace` would expand the special sequences `$&`, `$\`` and `$'` in
+         * it — and since the bundle contains such characters inside regular
+         * expressions, it would splice a piece of the document into itself and
+         * the script would end in a SyntaxError.
          */
         html = html.replace('</body>', () => `  <script>\n${inlineJs}\n  </script>\n  </body>`);
       }
@@ -135,13 +138,13 @@ function singleFilePlugin(outFile) {
       fs.writeFileSync(target, html);
       if (target !== htmlPath) fs.rmSync(htmlPath, { force: true });
       fs.rmSync(path.join(dir, 'assets'), { recursive: true, force: true });
-      // zbylé samostatné soubory už nejsou k ničemu
+      // leftover standalone files are no longer useful
       for (const leftover of fs.readdirSync(dir)) {
         if (leftover !== outFile) fs.rmSync(path.join(dir, leftover), { recursive: true, force: true });
       }
 
       const kb = Math.round(fs.statSync(target).size / 1024);
-      console.log(`\n  ✓ jeden soubor: dist-single/${outFile} (${kb} kB) — jde otevřít i z disku\n`);
+      console.log(`\n  ✓ single file: dist-single/${outFile} (${kb} kB) — can be opened straight from disk\n`);
     },
   };
 }
@@ -171,8 +174,8 @@ export default defineConfig(({ mode }) => {
           : {}),
       },
     },
-    // relativní cesty k assetům — build pak funguje i když ho NAS servíruje
-    // na podcestě (např. https://nas.local/pilsen/), ne jen v kořeni domény
+    // relative asset paths — the build then also works when a NAS serves it
+    // from a subpath (e.g. https://nas.local/pilsen/), not just the domain root
     base: './',
     build: {
       target: 'es2022',
@@ -182,8 +185,8 @@ export default defineConfig(({ mode }) => {
         ? {
             outDir: 'dist-single',
             emptyOutDir: true,
-            // klasický script místo modulu a všechno v jednom chunku,
-            // jinak by se z file:// nenačetl ani hls.js
+            // classic script instead of a module and everything in one chunk,
+            // otherwise not even hls.js would load from file://
             rollupOptions: {
               output: { format: 'iife', inlineDynamicImports: true, entryFileNames: 'app.js' },
             },
