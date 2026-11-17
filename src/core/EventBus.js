@@ -14,11 +14,7 @@
  *   target:clear        {}
  *   camera:follow       { vehicleId } | null
  *   layers:changed      { layers }
- *   route:result        { itineraries }
- *   route:hover         { itineraryId, legIndex } | null
- *   route:selected      { itinerary }
  *   map:click           { lngLat, object }
- *   map:pick-request    { role }            role: origin|destination
  *   ui:toast            { text, level }
  */
 export class EventBus {

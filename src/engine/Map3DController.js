@@ -344,9 +344,7 @@ export class Map3DController {
     this.frame = 0;
     this.follow = { id: null, lon: null, lat: null, bearing: 0, zoom: 16.6, active: false };
     this.hoverInfo = null;
-    this.plannedItinerary = null;
-    this.hoverLeg = null;
-    this.pickMode = null;
+    this.searchPin = null;
     this.data = {
       vehicles: [],
       stops: [],
@@ -442,14 +440,7 @@ export class Map3DController {
   }
 
   installInteractions() {
-    this.map.on('click', (e) => {
-      if (this.pickMode) {
-        const role = this.pickMode;
-        this.pickMode = null;
-        this.container.style.cursor = '';
-        bus.emit('map:picked', { role, lon: e.lngLat.lng, lat: e.lngLat.lat });
-        return;
-      }
+    this.map.on('click', () => {
       // klik mimo objekt = zrušení výběru (deck si klik na objekt vezme dřív)
       setTimeout(() => {
         if (!this._pickedThisTick) state.clearSelection();
@@ -464,15 +455,6 @@ export class Map3DController {
     bus.on('camera:follow', (p) => {
       if (p?.vehicleId) this.startFollow(p.vehicleId);
       else this.stopFollow();
-    });
-
-    bus.on('map:pick-request', ({ role }) => {
-      this.pickMode = role;
-      this.container.style.cursor = 'crosshair';
-      bus.emit('ui:toast', {
-        text: role === 'origin' ? 'KLIKNI DO MAPY: VÝCHOZÍ BOD' : 'KLIKNI DO MAPY: CÍL',
-        level: 'ok',
-      });
     });
   }
 
@@ -591,11 +573,8 @@ export class Map3DController {
   setPois(list) {
     this.data.pois = list.map((p) => ({ ...p, __kind: 'poi' }));
   }
-  setItinerary(it) {
-    this.plannedItinerary = it;
-  }
-  setHoverLeg(legIndex) {
-    this.hoverLeg = legIndex;
+  setSearchPin(place) {
+    this.searchPin = place;
   }
 
   /* ------------------------------ kamera ------------------------------ */
@@ -637,30 +616,6 @@ export class Map3DController {
 
   flyToPoint(lon, lat, zoom = 16.5) {
     this.map.flyTo({ center: [lon, lat], zoom, pitch: 60, duration: 1400, essential: true });
-  }
-
-  fitItinerary(it) {
-    if (!it?.legs?.length) return;
-    let w = 180;
-    let s = 90;
-    let e = -180;
-    let n = -90;
-    for (const leg of it.legs) {
-      for (const p of leg.geometry ?? []) {
-        w = Math.min(w, p[0]);
-        e = Math.max(e, p[0]);
-        s = Math.min(s, p[1]);
-        n = Math.max(n, p[1]);
-      }
-    }
-    if (w > e) return;
-    this.map.fitBounds(
-      [
-        [w, s],
-        [e, n],
-      ],
-      { padding: { top: 110, bottom: 120, left: 400, right: 360 }, pitch: 48, duration: 1500 },
-    );
   }
 
   setBuildings(on) {
@@ -1260,107 +1215,41 @@ export class Map3DController {
     }
 
     /* --- naplánovaná trasa --- */
-    if (this.plannedItinerary) {
-      layers.push(...this.itineraryLayers(this.plannedItinerary, nowMs));
+    if (this.searchPin) {
+      const pin = this.searchPin;
+      layers.push(
+        new ScatterplotLayer({
+          id: 'search-pin',
+          data: [pin],
+          getPosition: (d) => [d.lon, d.lat],
+          getRadius: 9,
+          radiusUnits: 'pixels',
+          getFillColor: [255, 59, 92, 240],
+          stroked: true,
+          lineWidthMinPixels: 2,
+          getLineColor: [255, 255, 255, 235],
+          parameters: { depthTest: false },
+        }),
+        new TextLayer({
+          id: 'search-pin-label',
+          data: [pin],
+          getPosition: (d) => [d.lon, d.lat],
+          getText: (d) => d.name,
+          getSize: 12,
+          getPixelOffset: [0, -22],
+          getColor: [255, 255, 255, 255],
+          fontFamily: '"Share Tech Mono", monospace',
+          characterSet: 'auto',
+          background: true,
+          getBackgroundColor: [2, 10, 12, 210],
+          backgroundPadding: [4, 2, 4, 2],
+          billboard: true,
+          parameters: { depthTest: false },
+        }),
+      );
     }
 
     return layers;
-  }
-
-  itineraryLayers(it, nowMs) {
-    const legs = it.legs.map((leg, i) => ({ ...leg, __i: i }));
-    const colorFor = (leg) => {
-      if (leg.mode === 'walk') return [143, 166, 181];
-      if (leg.mode === 'sprint') return [255, 176, 32];
-      if (leg.mode === 'bike' || leg.mode === 'ownbike') return [176, 107, 255];
-      return modeColor(leg.transitMode ?? 'bus');
-    };
-    const dash = Math.floor(nowMs / 60) % 40;
-
-    const out = [
-      new PathLayer({
-        id: 'route-halo',
-        data: legs,
-        getPath: (d) => d.geometry ?? [],
-        getColor: (d) => [...colorFor(d), this.hoverLeg === d.__i ? 90 : 45],
-        getWidth: 34,
-        widthUnits: 'meters',
-        widthMinPixels: 8,
-        widthMaxPixels: 30,
-        capRounded: true,
-        jointRounded: true,
-        parameters: { depthTest: false },
-        updateTriggers: { getColor: [this.hoverLeg] },
-      }),
-      new PathLayer({
-        id: 'route-core',
-        data: legs,
-        getPath: (d) => d.geometry ?? [],
-        getColor: (d) => [...colorFor(d), 245],
-        getWidth: (d) => (d.mode === 'walk' || d.mode === 'sprint' ? 6 : d.mode === 'ownbike' ? 8 : 11),
-        widthUnits: 'meters',
-        widthMinPixels: 2.5,
-        widthMaxPixels: 9,
-        capRounded: true,
-        jointRounded: true,
-        parameters: { depthTest: false },
-      }),
-      // pohyblivé značky ve směru jízdy — „časové vektory“
-      new ScatterplotLayer({
-        id: 'route-flow',
-        data: legs.flatMap((leg) => flowDots(leg, dash)),
-        getPosition: (d) => d.position,
-        getRadius: 5,
-        radiusUnits: 'meters',
-        radiusMinPixels: 1.5,
-        radiusMaxPixels: 5,
-        getFillColor: (d) => [...d.color, 220],
-        parameters: { depthTest: false },
-        updateTriggers: { getPosition: [dash] },
-      }),
-      new IconLayer({
-        id: 'route-pins',
-        data: [
-          { pos: [it.legs[0].from.lon, it.legs[0].from.lat], icon: 'pin-a', color: [0, 255, 168] },
-          {
-            pos: [it.legs.at(-1).to.lon, it.legs.at(-1).to.lat],
-            icon: 'pin-b',
-            color: [255, 59, 92],
-          },
-        ],
-        iconAtlas: this.icons.atlas,
-        iconMapping: this.icons.mapping,
-        getIcon: (d) => d.icon,
-        getPosition: (d) => d.pos,
-        getSize: 34,
-        sizeUnits: 'pixels',
-        getColor: (d) => d.color,
-        parameters: { depthTest: false },
-      }),
-      new TextLayer({
-        id: 'route-leg-labels',
-        data: legs.filter((l) => l.geometry?.length),
-        getPosition: (d) => d.geometry[Math.floor(d.geometry.length / 2)],
-        getText: (d) =>
-          d.mode === 'transit'
-            ? `${d.lineLabel} · ${hhmm(d.departAt)}`
-            : d.mode === 'bike' || d.mode === 'ownbike'
-              ? `KOLO ${Math.round(d.durationSec / 60)}′`
-              : d.mode === 'sprint'
-                ? `BĚH ${Math.round(d.distanceM)} m`
-                : `${Math.round(d.distanceM)} m`,
-        getSize: 11,
-        getColor: (d) => [...colorFor(d), 255],
-        fontFamily: '"Share Tech Mono", monospace',
-        characterSet: 'auto',
-        background: true,
-        getBackgroundColor: [2, 10, 12, 210],
-        backgroundPadding: [4, 2, 4, 2],
-        billboard: true,
-        parameters: { depthTest: false },
-      }),
-    ];
-    return out;
   }
 
   /* ------------------------------ render ------------------------------ */

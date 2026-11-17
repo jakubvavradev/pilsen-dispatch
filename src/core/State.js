@@ -57,22 +57,6 @@ export class AppState {
 
     this.feeds = new Map(); // id → { state, detail, count, latencyMs, ts }
 
-    this.planner = {
-      origin: null, // { name, lon, lat }
-      destination: null,
-      departAt: null, // ms; null = teď
-      sprint: false,
-      bikePolicy: 'chain15', // none | unlimited | single15 | chain15
-      allowTransit: true,
-      /** jízda na vlastním kole — bez stanovišť a bez limitu 15 minut */
-      ownBike: false,
-      maxWalkM: CONFIG.routing.maxWalkM,
-      itineraries: [],
-      selectedItinerary: null,
-      pickRole: null, // origin | destination
-      busy: false,
-    };
-
     this.clock = { now: Date.now(), fps: 0, frame: 0 };
   }
 
@@ -139,12 +123,6 @@ export class AppState {
     const next = { ...prev, ...patch, ts: Date.now() };
     this.feeds.set(id, next);
     bus.emit('feed:status', { id, ...next });
-  }
-
-  /* ------------------------------ plánovač ------------------------------ */
-  patchPlanner(patch) {
-    Object.assign(this.planner, patch);
-    bus.emit('planner:changed', this.planner);
   }
 }
 

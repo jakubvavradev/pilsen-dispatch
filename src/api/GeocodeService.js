@@ -33,19 +33,19 @@ export class GeocodeService {
     const { network, bikes, pois } = this.getContext();
     const out = [];
 
-    const push = (name, lon, lat, kind, extra) => {
+    const push = (name, lon, lat, kind, extra, id) => {
       const score = normName(name).startsWith(q) ? 0 : 1;
-      out.push({ name, lon, lat, kind, extra, score });
+      out.push({ name, lon, lat, kind, extra, id, score });
     };
 
     for (const s of network?.stops ?? []) {
-      if (normName(s.name).includes(q)) push(s.name, s.lon, s.lat, 'stop', 'zastávka');
+      if (normName(s.name).includes(q)) push(s.name, s.lon, s.lat, 'stop', 'zastávka', s.id);
     }
     for (const b of bikes ?? []) {
-      if (normName(b.name).includes(q)) push(b.name, b.lon, b.lat, 'bike', `${b.bikes} kol`);
+      if (normName(b.name).includes(q)) push(b.name, b.lon, b.lat, 'bike', `${b.bikes} kol`, b.id);
     }
     for (const p of pois ?? []) {
-      if (normName(p.name).includes(q)) push(p.name, p.lon, p.lat, 'poi', p.tags?.kind ?? 'POI');
+      if (normName(p.name).includes(q)) push(p.name, p.lon, p.lat, 'poi', p.tags?.kind ?? 'POI', p.id);
       if (out.length > 300) break;
     }
 

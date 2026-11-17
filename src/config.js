@@ -129,24 +129,6 @@ export const CONFIG = {
       cacheHours: num(env.VITE_OVERPASS_CACHE_H, 72),
     },
 
-    // --- OSRM: pěší a cyklistické trasy po skutečných cestách -------------
-    routing: {
-      /** veřejné instance OSRM provozované komunitou OSM (posílají CORS) */
-      base: env.VITE_OSRM_BASE || 'https://routing.openstreetmap.de',
-      profiles: {
-        foot: { router: 'routed-foot', profile: 'foot' },
-        bike: { router: 'routed-bike', profile: 'bike' },
-      },
-      /**
-       * Kolik bodů poslat do jedné matice. Server zvládne 100, ale nad
-       * ~60 bodů mu odpověď skokem naroste z půl sekundy na deset —
-       * proto se držíme pod tou hranicí a vystačíme s jedním dotazem.
-       */
-      matrixLimit: num(env.VITE_OSRM_MATRIX_LIMIT, 60),
-      /** kolik uzlů maximálně poslat do matice (nad tím se koridor ořízne) */
-      maxMatrixNodes: num(env.VITE_OSRM_MAX_NODES, 55),
-    },
-
     geocode: {
       /** bez proxy zbyva jen lokalni hledani v zastavkach, stojanech a POI */
       available: !FILE_MODE || !!env.VITE_NOMINATIM_URL,
@@ -176,70 +158,6 @@ export const CONFIG = {
     trailSec: 42,
     /** predikční vektory (s) */
     predictSec: [30, 60, 120],
-  },
-
-  /** Multimodální plánovač */
-  routing: {
-    walkSpeedKmh: 4.8,
-    sprintSpeedKmh: 11.0,
-    /** kolik metrů „popoběhnutí“ smí itinerář celkem obsahovat */
-    sprintBudgetM: 900,
-    /** max. počet sprint úseků */
-    maxSprintLegs: 2,
-    bikeSpeedKmh: 15.5,
-    ebikeSpeedKmh: 19.0,
-    /** vlastní kolo — jede se svižněji než na sdíleném městském */
-    ownBikeSpeedKmh: 17.0,
-    /**
-     * Přepočet pěší vzdálenosti na cyklistickou při hledání.
-     * Naměřený medián poměru po Plzni je 1,00 (rozpětí 0,91–1,11);
-     * mírná rezerva nahoru, ať plánovač spíš přestřelí než podstřelí.
-     */
-    bikeFromFootFactor: 1.05,
-    /** okliky proti vzdušné čáře (chůze / kolo) */
-    walkDetour: 1.32,
-    bikeDetour: 1.22,
-    maxWalkM: 1100,
-    maxTransferWalkM: 700,
-    /** rezerva na přestup (s) */
-    transferBufferSec: 60,
-    sprintTransferBufferSec: 25,
-    /** volných 15 minut — plánujeme na 14, ať zbývá rezerva na doky */
-    freeWindowSec: 15 * 60,
-    freeWindowPlanSec: 14 * 60,
-    /** prodleva mezi vrácením a novou výpůjčkou jiného kola (chain riding) */
-    rebindGapSec: 120,
-    /** totéž, když se pokračuje na stejném kole — jen zamknout a odemknout */
-    sameBikeRebindSec: num(env.VITE_SAME_BIKE_REBIND_SEC, 45),
-    maxBikeLegs: 2,
-    /** penalizace v „ekvivalentních sekundách“ (ovlivňuje výběr, ne čas) */
-    penalties: { transfer: 210, bikePickup: 150, sprint: 120, dock: 90 },
-    maxItineraries: num(env.VITE_MAX_ITINERARIES, 6),
-
-    /* --- sběr živého jízdního řádu z odjezdových tabulí PMDP --- */
-    /** kolik přestupních uzlů v koridoru navíc oslovit */
-    corridorHubs: num(env.VITE_CORRIDOR_HUBS, 10),
-    /** kolik odjezdů brát z jedné zastávky */
-    departuresPerStop: num(env.VITE_DEPARTURES_PER_STOP, 10),
-    /** souběžných dotazů na odjezdové tabule */
-    fetchConcurrency: num(env.VITE_FETCH_CONCURRENCY, 5),
-    /** jak dlouho platí stažená odjezdová tabule (ms) */
-    timetableTtlMs: num(env.VITE_TIMETABLE_TTL_MS, 60000),
-    /** kolik spojů z jedné zastávky nabídnout k nástupu */
-    maxBoardingsPerStop: 6,
-    /** kolik zastávek dopředu smí jedna jízda pokrýt */
-    maxRideHops: 18,
-    maxWaitSec: 40 * 60,
-    /** kolik stanovišť kol vzít do grafu (koridor mezi startem a cílem) */
-    maxBikeNodes: num(env.VITE_MAX_BIKE_NODES, 45),
-    /** kolik pěších sousedů zkoumat z jednoho uzlu */
-    maxWalkNeighbours: num(env.VITE_MAX_WALK_NEIGHBOURS, 12),
-    /** strop celkové chůze v itineráři (součet všech pěších úseků) */
-    maxTotalWalkM: num(env.VITE_MAX_TOTAL_WALK, 2200),
-    /** druhá vlna sběru odjezdů: okruh kolem cíle a kolik zastávek doplnit */
-    followUpRadiusM: num(env.VITE_FOLLOWUP_RADIUS, 1600),
-    followUpStops: num(env.VITE_FOLLOWUP_STOPS, 8),
-    expansionLimit: 120000,
   },
 
   refresh: {

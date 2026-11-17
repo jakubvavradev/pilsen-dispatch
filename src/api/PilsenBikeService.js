@@ -198,39 +198,6 @@ export class PilsenBikeService {
     return { ok: true, zone: null };
   }
 
-  /**
-   * Ověří celou trasu, ne jen její konce. Vzorkuje polyline a hlásí první
-   * místo, kde by se jelo tam, kam se nesmí.
-   * @param {Array<[number,number]>} coords
-   * @param {number} everyM  hustota vzorkování v metrech
-   */
-  checkRoutePath(coords, everyM = 120) {
-    if (!coords?.length || !this.zones.length) return { ok: true };
-    let acc = 0;
-    for (let i = 0; i < coords.length; i++) {
-      if (i > 0) acc += haversine(coords[i - 1], coords[i]);
-      const isEnd = i === 0 || i === coords.length - 1;
-      if (!isEnd && acc < everyM) continue;
-      acc = 0;
-      const r = this.canRide(coords[i][0], coords[i][1]);
-      if (!r.ok) return { ok: false, at: coords[i], zone: r.zone, reason: r.reason };
-    }
-    return { ok: true };
-  }
-
-  /**
-   * Rychlá kontrola pro hledání: vzorkuje přímou spojnici mezi dvěma body.
-   * Přesná trasa se prověří až u vybraného itineráře.
-   */
-  canRideBetween(a, b, samples = 6) {
-    for (let i = 0; i <= samples; i++) {
-      const t = i / samples;
-      const r = this.canRide(a.lon + (b.lon - a.lon) * t, a.lat + (b.lat - a.lat) * t);
-      if (!r.ok) return r;
-    }
-    return { ok: true };
-  }
-
   /* ------------------------------- provoz ---------------------------- */
 
   async tick() {

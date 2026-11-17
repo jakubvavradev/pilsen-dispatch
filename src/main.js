@@ -15,14 +15,12 @@ import state from './core/State.js';
 import NetworkModel from './engine/NetworkModel.js';
 import Map3DController from './engine/Map3DController.js';
 import VehicleInterpolator from './engine/VehicleInterpolator.js';
-import MultimodalRouter from './engine/MultimodalRouter.js';
 
 import PmdpService from './api/PmdpService.js';
 import PilsenBikeService from './api/PilsenBikeService.js';
 import WebcamService from './api/WebcamService.js';
 import OverpassService from './api/OverpassService.js';
 import GeocodeService from './api/GeocodeService.js';
-import RoutingService from './api/RoutingService.js';
 import GeolocationService from './api/GeolocationService.js';
 
 import AlarmEngine from './engine/AlarmEngine.js';
@@ -30,7 +28,7 @@ import HUDManager from './ui/HUDManager.js';
 import AlarmPanel from './ui/AlarmPanel.js';
 import DepartureBoard from './ui/DepartureBoard.js';
 import TargetTracker from './ui/TargetTracker.js';
-import RoutePlannerUI from './ui/RoutePlannerUI.js';
+import SearchUI from './ui/SearchUI.js';
 import WebcamViewer from './ui/WebcamViewer.js';
 import audio from './ui/AudioFX.js';
 
@@ -101,9 +99,7 @@ async function boot() {
     pois: state.pois,
   }));
   const interpolator = new VehicleInterpolator();
-  const routing = new RoutingService();
   const geo = new GeolocationService();
-  const router = new MultimodalRouter({ network, pmdp, bikes, routing });
   progress(58);
 
   /* --- 4. HUD --- */
@@ -111,7 +107,7 @@ async function boot() {
   const hud = new HUDManager({ map });
   hud.mount();
   const tracker = new TargetTracker({ map, webcams, pmdp });
-  const planner = new RoutePlannerUI({ router, geocoder, map, geo });
+  new SearchUI({ geocoder, map });
   const cctv = new WebcamViewer({ webcams, map });
   const alarmEngine = new AlarmEngine({ pmdp, bikes });
   const alarmPanel = new AlarmPanel({ engine: alarmEngine, map });
@@ -119,7 +115,7 @@ async function boot() {
   progress(70);
 
   /* --- 5. propojení (dřív, než se rozjedou feedy) --- */
-  wireEvents({ map, pmdp, bikes, webcams, overpass, interpolator, router, hud, tracker, planner, cctv, network, alarmEngine, alarmPanel, board, geo, routing });
+  wireEvents({ map, pmdp, bikes, webcams, overpass, interpolator, hud, tracker, cctv, network, alarmEngine, alarmPanel, board, geo });
   alarmEngine.start();
 
   /* --- 6. živé zdroje --- */
@@ -150,7 +146,7 @@ async function boot() {
     setTimeout(() => bootEnter?.click(), 400);
   }
 
-  window.PILSEN = { state, map, pmdp, bikes, webcams, overpass, router, interpolator, network, bus, alarms: alarmEngine, geo, routing };
+  window.PILSEN = { state, map, pmdp, bikes, webcams, overpass, interpolator, network, bus, alarms: alarmEngine, geo };
 }
 
 /** Oficiální vedení linek se dotahuje postupně, ať se scéna otevře hned. */
@@ -177,7 +173,7 @@ async function loadGeometry(pmdp, network, map) {
 /* ============================= propojení ============================= */
 
 function wireEvents(ctx) {
-  const { map, pmdp, bikes, webcams, overpass, interpolator, hud, planner } = ctx;
+  const { map, pmdp, bikes, overpass, interpolator, hud } = ctx;
 
   /* --- vozidla --- */
   bus.on('vehicles:update', ({ vehicles, ts }) => {
@@ -245,9 +241,6 @@ function wireEvents(ctx) {
    */
   bus.on('vehicle:path-request', ({ vehicle }) => requestVehiclePath(pmdp, interpolator, vehicle));
 
-  /* --- trasa --- */
-  bus.on('route:selected', ({ itinerary }) => map.setItinerary(itinerary));
-
   /* --- odemknutí zvuku po prvním gestu --- */
   const unlock = () => {
     audio.unlock();
@@ -270,8 +263,6 @@ function wireEvents(ctx) {
     hud.toast('DISPEČINK PLZEŇ — ŽIVÁ DATA PMDP, PILSEN BIKE A KAMER', 'ok');
     if (state.layers.poi) overpass.load();
   });
-
-  bus.on('map:picked', () => planner.toggle(true));
 
   /* --- úklid při zavření karty --- */
   window.addEventListener('beforeunload', () => {

@@ -360,8 +360,6 @@ export class TargetTracker {
       </div>
 
       <div class="sec btn-row">
-        <button class="btn" id="tt-as-origin">ODSUD</button>
-        <button class="btn" id="tt-as-dest">SEM</button>
         <button class="btn ghost" id="tt-center">CENTROVAT</button>
       </div>`;
 
@@ -517,8 +515,6 @@ export class TargetTracker {
       </div>
 
       <div class="sec btn-row">
-        <button class="btn" id="tt-as-origin">ODSUD</button>
-        <button class="btn" id="tt-as-dest">SEM</button>
         <button class="btn ghost" id="tt-center">CENTROVAT</button>
       </div>`;
     this.wireCommon({ lon: s.lon, lat: s.lat, name: s.name });
@@ -556,7 +552,6 @@ export class TargetTracker {
         </div>
       </div>
       <div class="sec btn-row">
-        <button class="btn" id="tt-as-origin">ODSUD</button>
         <button class="btn ghost" id="tt-center">CENTROVAT</button>
       </div>`;
     this.wireCommon({ lon: b.lon, lat: b.lat, name: `Volné kolo #${b.label}` });
@@ -617,8 +612,6 @@ export class TargetTracker {
         </div>
       </div>
       <div class="sec btn-row">
-        <button class="btn" id="tt-as-origin">ODSUD</button>
-        <button class="btn" id="tt-as-dest">SEM</button>
         <button class="btn ghost" id="tt-center">CENTROVAT</button>
       </div>`;
     this.wireCommon({ lon: p.lon, lat: p.lat, name: p.name });
@@ -628,14 +621,6 @@ export class TargetTracker {
     this.body.querySelector('#tt-center')?.addEventListener('click', () => {
       this.map.flyToPoint(point.lon, point.lat, 17);
       audio.click();
-    });
-    this.body.querySelector('#tt-as-origin')?.addEventListener('click', () => {
-      bus.emit('planner:set-point', { role: 'origin', ...point });
-      audio.ok();
-    });
-    this.body.querySelector('#tt-as-dest')?.addEventListener('click', () => {
-      bus.emit('planner:set-point', { role: 'destination', ...point });
-      audio.ok();
     });
   }
 }

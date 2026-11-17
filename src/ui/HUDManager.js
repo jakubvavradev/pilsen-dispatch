@@ -211,7 +211,7 @@ export class HUDManager {
       <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
       <button class="btn sm" id="btn-geo" title="sledovat mou polohu">◉ POLOHA</button>
       <button class="btn sm" id="btn-alarms">ALARMY <span id="btn-alarms-n"></span></button>
-      <button class="btn sm" id="btn-planner">PLÁNOVAČ</button>
+      <button class="btn sm" id="btn-search" title="search places (/)">⌕ SEARCH</button>
       <button class="btn sm ghost" id="btn-panels">PANELY</button>
     `;
     this.bottom.querySelector('#btn-geo').addEventListener('click', () => {
@@ -223,9 +223,9 @@ export class HUDManager {
       audio.click();
       bus.emit('alarms:toggle', {});
     });
-    this.bottom.querySelector('#btn-planner').addEventListener('click', () => {
+    this.bottom.querySelector('#btn-search').addEventListener('click', () => {
       audio.click();
-      bus.emit('planner:toggle', {});
+      bus.emit('search:toggle', {});
     });
     this.bottom.querySelector('#btn-panels').addEventListener('click', () => {
       audio.click();
@@ -304,8 +304,9 @@ export class HUDManager {
       } else if (k === 'm' && state.selection?.kind === 'vehicle') {
         state.toggleLock(state.selection.id);
         audio.lock();
-      } else if (k === 'p') {
-        bus.emit('planner:toggle', {});
+      } else if (k === '/' || k === 's') {
+        e.preventDefault();
+        bus.emit('search:toggle', {});
         audio.click();
       } else if (k === 'f') {
         if (state.selection?.kind === 'vehicle') {
