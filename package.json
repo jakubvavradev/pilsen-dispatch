@@ -1,0 +1,26 @@
+{
+  "name": "pilsen-tactical-dispatch",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "3D cyber-dispečink Plzeň — real-time monitoring MHD, sdílených kol, kamer a multimodální navigace",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:single": "BUILD_SINGLE=1 vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "@deck.gl/aggregation-layers": "^9.0.35",
+    "@deck.gl/core": "^9.0.35",
+    "@deck.gl/geo-layers": "^9.0.35",
+    "@deck.gl/layers": "^9.0.35",
+    "@deck.gl/mapbox": "^9.0.35",
+    "gtfs-realtime-bindings": "^1.1.1",
+    "hls.js": "^1.6.17",
+    "maplibre-gl": "^4.7.1"
+  },
+  "devDependencies": {
+    "vite": "^5.4.10"
+  }
+}

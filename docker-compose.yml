@@ -1,0 +1,34 @@
+# =============================================================================
+#  PILSEN TACTICAL DISPATCH na NAS
+#
+#    docker compose up -d --build
+#    → http://<adresa-nasu>:8088
+#
+#  Port se dá změnit proměnnou PORT (nebo přímo tady). Aplikace nepotřebuje
+#  žádné klíče ani svazky — data tahá z veřejných API.
+# =============================================================================
+
+services:
+  dispatch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # na NASu bývá jen softwarové vykreslování ve VM; 'auto' si poradí samo
+        VITE_MAP_ANTIALIAS: auto
+        VITE_RADAR: "false"
+        VITE_AUDIO: "true"
+    image: pilsen-tactical-dispatch:latest
+    container_name: pilsen-dispatch
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8088}:80"
+    environment:
+      TZ: Europe/Prague
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
