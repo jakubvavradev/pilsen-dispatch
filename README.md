@@ -1,5 +1,7 @@
 # PILSEN TACTICAL DISPATCH
 
+**▶ Live demo: https://jakubvavradev.github.io/pilsen-dispatch/** (single-file build; POI/address search needs the proxy, see below) · ⬇ [Download the single HTML file](https://github.com/jakubvavradev/pilsen-dispatch/releases/latest)
+
 A 3D cyber-style dispatch center for the city of Pilsen (Czech Republic) running on **real, live public data**: vehicle positions of the city transit operator PMDP, the official stop database with live departure boards, Pilsen Bike shared e-bikes with battery range, live city webcams and place search.
 
 ```
