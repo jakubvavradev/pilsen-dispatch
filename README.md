@@ -26,6 +26,7 @@ Production build:
 ```bash
 npm run build
 npm run preview      # http://localhost:4173
+npm test             # models, fleet table, tile cutting
 ```
 
 Add `?kiosk=1` for a wall screen: it skips the intro screen.
@@ -63,7 +64,9 @@ Add `?kiosk=1` for a wall screen: it skips the intro screen.
 
 ## Features
 
-- **3D city** with extruded buildings and **procedural 3D vehicles** per mode: articulated tram with pantograph, trolleybus with two poles, bus with roof A/C. True to scale from zoom 15.4.
+- **3D city** with extruded buildings and **procedural 3D vehicles** per mode: tram with pantograph, trolleybus with two poles, bus with roof A/C. True to scale from zoom 15.4.
+- **Real tram types**: the fleet number from the live feed picks the model (Škoda 40T, EVO2, KT8D5-RN2P, Vario LF2/2 IN, Vario LFR.S / LF plus, T3R.PLF). Coupled cars run as pairs and articulated trams bend along the track.
+- **Landmarks**: own models of the cathedral, Great Synagogue, town hall, J. K. Tyl Theatre, main station, Pilsner Urquell gate and Doosan Arena, simplified from OpenStreetMap footprints.
 - **Target tracking**: click a vehicle for speed, heading, delay in seconds, upcoming stops with delay-shifted times, fleet number. `F` = third-person follow cam.
 - **Stops with live boards** refreshing every 30 s, plus a **full-screen departure board** (`B`).
 - **Place search** (`/` or `S`, or the ⌕ SEARCH button): stops, bike stations and loaded POIs are matched instantly offline, addresses come from Nominatim. Picking a result flies there and opens the detail or drops a pin.
@@ -115,6 +118,10 @@ src/
 │   ├── NetworkModel.js        # network built from PMDP data
 │   ├── VehicleInterpolator.js # smooth 60 FPS motion
 │   ├── VehicleModels.js       # procedural 3D vehicle models
+│   ├── TramModels.js         # real tram types, one mesh per body section
+│   ├── Landmarks.js          # own models of well-known buildings
+│   ├── BuildingCutter.js     # cuts the replaced buildings out of the map tiles
+│   ├── MeshBuilder.js        # flat-shaded mesh helper
 │   └── Map3DController.js     # MapLibre style + deck.gl layers
 ├── ui/
 │   ├── HUDManager.js          # bars, layers, feeds, FX, shortcuts
