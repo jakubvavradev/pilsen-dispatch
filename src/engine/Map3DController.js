@@ -23,13 +23,21 @@ import {
   TextLayer,
 } from '@deck.gl/layers';
 import { TripsLayer } from '@deck.gl/geo-layers';
+import { SimpleMeshLayer } from '@deck.gl/mesh-layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 
 import CONFIG, { modeColor } from '../config.js';
 import bus from '../core/EventBus.js';
 import state from '../core/State.js';
 import { clamp, lerpAngle, hhmm } from '../core/utils.js';
-import { buildVehicleGeometry, modelHeight, modelLength } from './VehicleModels.js';
+import { buildVehicleGeometry, modelHeight, modelLength, modelScale } from './VehicleModels.js';
+import { buildTramInstances } from './TramModels.js';
+import { landmarkFootprints, landmarkMeshes } from './Landmarks.js';
+import { installBuildingCutter } from './BuildingCutter.js';
+
+const MESH_MATERIAL = { ambient: 0.62, diffuse: 0.62, shininess: 96, specularColor: [90, 130, 130] };
+// closer than this the map uses the tiles with the generic landmark blocks cut out
+const LANDMARK_MIN_ZOOM = 14;
 
 /* ===================== basemap style =========================== */
 
@@ -366,6 +374,8 @@ export class Map3DController {
     this.map = new maplibregl.Map({
       container: this.container,
       style: buildTacticalStyle(),
+      // generic blocks give way to our own landmark models
+      transformRequest: installBuildingCutter(maplibregl, landmarkFootprints()),
       center: [v.longitude, v.latitude],
       zoom: v.zoom,
       pitch: v.pitch,
@@ -764,15 +774,34 @@ export class Map3DController {
       );
     }
 
+    /* --- landmarks --- */
+    if (L.buildings && zoom >= LANDMARK_MIN_ZOOM) {
+      for (const lm of landmarkMeshes()) {
+        layers.push(
+          new SimpleMeshLayer({
+            id: `landmark-${lm.id}`,
+            data: [lm],
+            mesh: lm.mesh,
+            getPosition: (d) => d.origin,
+            getColor: [255, 255, 255],
+            material: MESH_MATERIAL,
+            parameters: { depthTest: true, cullMode: 'none' },
+          }),
+        );
+      }
+    }
+
     /* --- 3D vehicles (procedural models by transport mode) --- */
     const vehicles = this.data.vehicles.filter((v) => L[v.mode] !== false);
     if (vehicles.length) {
-      const model = buildVehicleGeometry(vehicles, {
-        zoom,
+      const look = {
         colorFor: (v) => modeColor(v.mode),
         selectedId: sel?.kind === 'vehicle' ? sel.id : null,
-      });
-      const scale = model.scale;
+      };
+      const scale = modelScale(zoom);
+      // trams of a known type have their own models, the rest is built from blocks
+      const trams = buildTramInstances(vehicles, { ...look, scale });
+      const model = buildVehicleGeometry(trams.rest, { ...look, zoom });
 
       layers.push(
         // backlight under the vehicle — glow on the road and also a click target
@@ -807,6 +836,23 @@ export class Map3DController {
           },
           parameters: { depthTest: true },
         }),
+        ...trams.groups.flatMap((g) =>
+          ['tint', 'fixed'].map(
+            (part) =>
+              new SimpleMeshLayer({
+                id: `tram-${g.key}-${part}`,
+                data: g.items,
+                mesh: g.mesh[part],
+                sizeScale: scale,
+                getPosition: (d) => d.position,
+                getOrientation: (d) => [0, d.yaw, 0],
+                getColor: part === 'tint' ? (d) => d.color : (d) => [255, 255, 255, d.color[3]],
+                material: MESH_MATERIAL,
+                pickable: false,
+                parameters: { depthTest: true, cullMode: 'none' },
+              }),
+          ),
+        ),
         // tram pantographs and trolleybus poles
         new PathLayer({
           id: 'vehicle-poles',

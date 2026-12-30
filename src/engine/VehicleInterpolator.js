@@ -265,6 +265,9 @@ export class VehicleInterpolator {
         speedKmh: track.speedEstimate,
         speedEstimated: true,
         onRoute: !!track.shape,
+        // position along the trip route — articulated trams bend by it
+        shape: track.shape,
+        along: track.renderDist,
         trail: withTrails ? track.trail : null,
         predictions,
         stale: (nowMs - track.lastUpdate) / 1000 > 90,

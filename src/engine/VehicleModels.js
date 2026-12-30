@@ -244,6 +244,15 @@ export const BLUEPRINTS = {
 /* --------------------------- conversion to map ---------------------------- */
 
 /**
+ * At zoom 14 a real vehicle is only a few pixels on screen, so the model
+ * is exaggerated from a distance. From zoom ~15.4 up the scale is 1:1 — up close
+ * the tram is a real 31 m and the trolleybus 12 m.
+ */
+export function modelScale(zoom) {
+  return clamp(Math.pow(2, 15.4 - zoom), 1, 9);
+}
+
+/**
  * Converts the parts of all vehicles to lon/lat.
  *
  * @param {Array} vehicles   vehicles with coordinates and heading
@@ -253,10 +262,7 @@ export const BLUEPRINTS = {
 export function buildVehicleGeometry(vehicles, opts) {
   const { zoom, colorFor, selectedId } = opts;
 
-  // At zoom 14 a real vehicle is only a few pixels on screen, so the model
-  // is exaggerated from a distance. From zoom ~15.4 up the scale is 1:1 — up close
-  // the tram is a real 31 m and the trolleybus 12 m.
-  const scale = clamp(Math.pow(2, 15.4 - zoom), 1, 9);
+  const scale = modelScale(zoom);
   // level of detail: everything up close, only the body from a distance
   const lod = zoom >= 14.6 ? 2 : zoom >= 12.8 ? 1 : 0;
 

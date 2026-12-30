@@ -12,6 +12,7 @@
  *           of 100 km, so it would be the same number twice.
  */
 
+import { tramType } from '../data/tramFleet.js';
 import bus from '../core/EventBus.js';
 import state from '../core/State.js';
 import audio from './AudioFX.js';
@@ -121,6 +122,7 @@ export class TargetTracker {
     if (!v) return this.renderEmpty();
     this.lastVehicle = v;
     const colorVar = MODE_VAR[v.mode] ?? '--neon';
+    const tram = v.mode === 'tram' ? tramType(v.vehicleNumber) : null;
 
     this.body.innerHTML = `
       <div class="tt-hero">
@@ -155,6 +157,7 @@ export class TargetTracker {
         <div class="sec-title">Vehicle</div>
         <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);line-height:1.8">
           <div>REG &nbsp;<span style="color:var(--white)">${escapeHtml(v.vehicleNumber ?? '—')}</span></div>
+          ${tram ? `<div>TYPE <span style="color:var(--white)">${escapeHtml(tram.name)}${tram.cars > 1 ? ' · coupled pair' : ''}</span></div>` : ''}
           <div>TRIP <span style="color:var(--white)">${escapeHtml(String(v.connectionId ?? '—'))}</span></div>
           <div>ORIGIN <span style="color:var(--white)">${escapeHtml(v.startName ?? '—')}</span></div>
           <div>ACCESS <span style="color:${v.barrierFree ? 'var(--neon)' : 'var(--amber)'}">
