@@ -257,6 +257,7 @@ export class VehicleInterpolator {
 
       out.push({
         ...v,
+        __kind: 'vehicle', // tells the map what was clicked
         lon: track.renderPos[0],
         lat: track.renderPos[1],
         position: track.renderPos,
